@@ -29,9 +29,9 @@
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
   button:focus-visible, select:focus-visible { outline: 2px solid var(--accent-haut); outline-offset: 2px; }
   [hidden] { display: none !important; }
-  .app { height: 100%; display: grid; grid-template-rows: auto 1fr auto auto; gap: 8px; padding: 10px; }
+  .app { height: 100%; display: grid; grid-template-rows: auto 1fr auto auto auto; gap: 8px; padding: 10px; }
   .app.compact { grid-template-rows: auto; align-content: center; }
-  .compact .tete, .compact .carte, .compact .entendu { display: none; }
+  .compact .tete, .compact .carte, .compact .entendu, .compact .saisie, .exercice .saisie { display: none; }
 
   /* ----- en-tête : sujet + état, réglages ----- */
   .tete { display: flex; align-items: center; gap: 6px; padding: 0 2px 0 4px; min-height: 34px; }
@@ -96,6 +96,21 @@
   .jauge { height: 4px; border-radius: 2px; background: oklch(1 0 0 / 0.08); overflow: hidden; margin: 10px 0 6px; }
   .jauge i { display: block; height: 100%; border-radius: 2px; background: var(--puce); transition: width 0.4s var(--sortie); }
   .curseur::after { content: ""; display: inline-block; width: 6px; height: 14px; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--puce); animation: battre 1s steps(2) infinite; }
+  .entr summary { display: flex; gap: 8px; align-items: baseline; }
+  .entr summary span { flex: 1; }
+  .entr .note, .doc-note { flex: none; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--doux); }
+  .note.bien { color: var(--vert); } .note.moyen { color: var(--orange); } .note.faible { color: var(--rouge); }
+  .lien { margin-top: 6px; padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--puce); background: oklch(0.68 0.14 255 / 0.12); }
+  .lien:hover { background: oklch(0.68 0.14 255 / 0.22); }
+  .doc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .doc-actions .lien { margin: 0; }
+  .doc-aide { margin-top: 10px; color: var(--doux); font-size: 12px; line-height: 1.45; }
+  .reponse .titre { font-weight: 600; color: var(--texte); margin: 12px 0 4px; }
+  .reponse .titre:first-child { margin-top: 0; }
+  .saisie input { width: 100%; height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--trait); background: var(--carte); color: var(--texte); font: inherit; font-size: 13px; }
+  .saisie input::placeholder { color: var(--doux); }
+  .saisie input:focus-visible { outline: 2px solid var(--accent-haut); outline-offset: 1px; }
+  .exercice #stop, .exercice #question-btn, .exercice #ecran, .app:not(.exercice) #fini { display: none; }
   .entendu { max-height: 4.6em; overflow: auto; padding: 0 4px; color: var(--doux); font-size: 12px; line-height: 1.5; user-select: text; }
 
   /* ----- actions ----- */
@@ -183,9 +198,12 @@
     </div>
   </main>
   <div class="entendu" id="entendu" hidden></div>
+  <form class="saisie" id="saisie" autocomplete="off"><input id="saisie-txt" maxlength="500" placeholder="Écrire une question…" aria-label="Écrire une question"></form>
 
   <footer class="actions">
     <button class="bouton principal au-repos" id="ecouter"><span id="ecouter-txt">Chargement…</span><kbd id="k-ecouter" hidden></kbd></button>
+    <button class="bouton au-repos" id="cr" title="Résumé, décisions et choses à faire de la discussion" hidden>Compte rendu</button>
+    <button class="bouton principal en-ecoute" id="fini">J'ai fini<span id="chrono-fini">0:00</span></button>
     <button class="bouton stop en-ecoute" id="stop" title="Arrêter"><i></i><span id="chrono">0:00</span></button>
     <button class="bouton principal en-ecoute" id="question-btn"><span id="question-txt">Question</span><kbd id="k-question" hidden></kbd></button>
     <button class="bouton en-ecoute" id="ecran" title="La question est écrite à l'écran">Écran<kbd id="k-ecran" hidden></kbd></button>
@@ -199,6 +217,10 @@
   <div class="groupe">
     <div class="ligne"><div class="segments" id="mode"><button data-v="appui" aria-pressed="true">Sur demande</button><button data-v="auto" aria-pressed="false">Tout seul</button><button data-v="arret" aria-pressed="false">Après Stop</button></div></div>
     <div class="ligne aide" id="mode-aide"></div>
+  </div>
+  <div class="groupe-titre">Discussion</div>
+  <div class="groupe">
+    <div class="ligne"><div><label for="type">Type</label><div class="aide">Adapte la forme des réponses.</div></div><select id="type"></select></div>
   </div>
   <div class="groupe-titre">Écoute</div>
   <div class="groupe">
@@ -291,15 +313,32 @@ function mettreEnForme(texte, verif = "", enCours = false) {
   return enCours ? html.replace(/(<\/(p|li)>)(?![\s\S]*<\/(p|li)>)/, '<span class="curseur"></span>$1') : html;
 }
 
+const TITRES = /^(Résumé|Décisions|À faire pour moi|À faire pour les autres|Questions restées ouvertes|Samenvatting|Beslissingen|Summary|Decisions)\s*:?$/i;
+const classeNote = (n) => n == null ? "" : n >= 7 ? "bien" : n >= 5 ? "moyen" : "faible";
+
+// Entraînement noté, compte rendu : le texte, puis les actions (réessayer, suivante, ouvrir…).
+function documentHTML(d) {
+  let html = mettreEnForme(d.texte || "", "", d.en_cours).replace(/<p><span>([^<]+)<\/span><\/p>/g, (m, t) => TITRES.test(t.trim()) ? `<p class="titre">${t}</p>` : /^🗣/.test(t) ? `<p><span class="correction">${t.replace(/^🗣\s*/, "")}</span></p>` : m);
+  if (!d.texte && !d.aide) html = `<div class="vide">${d.en_cours ? "J'écris…" : ""}</div>`;
+  if (d.aide) html += `<div class="doc-aide">${echapper(d.aide)}</div>`;
+  if (d.actions?.length) html += `<div class="doc-actions">${d.actions.map(([a, arg, nom]) => `<button class="lien" data-action="${a}" data-arg="${echapper(JSON.stringify(arg))}">${echapper(nom)}</button>`).join("")}</div>`;
+  return html;
+}
+
 function contenu(e) {
   if (e.progression != null)
     return `<div class="vide"><b>Je lis le dossier</b><div class="jauge"><i style="width:${Math.round(e.progression * 100)}%"></i></div>${echapper(e.lecture || "")}</div>`;
   if (e.message) return `<p class="erreur">${echapper(e.message)}</p>`;
-  if (e.texte) return mettreEnForme(e.texte, e.verif_etat === "faux" ? e.verif : "", e.en_cours);
+  if (e.doc) return documentHTML(e.doc);
+  if (e.texte) return mettreEnForme(e.texte, e.verif_etat === "faux" ? e.verif : "", e.en_cours)
+    + (e.retour ? `<div class="doc-actions"><button class="lien" data-action="fermer" data-arg="null">Questions d'entraînement</button></div>` : "");
   if (e.question) return `<div class="vide">Réponse en préparation…</div>`;
-  if (e.entrainement?.length)
-    return `<div class="vide"><b>Pour t'entraîner</b> : les questions probables sur ce dossier.</div><div class="entr">` +
-      e.entrainement.map(([q, court, long]) => `<details><summary>${echapper(q)}</summary><div class="reponse">${mettreEnForme(e.longueur === "long" && long ? long : court)}</div></details>`).join("") + "</div>";
+  if (e.entrainement?.length) {
+    const notes = e.entrainement.map((x) => x[3]).filter((n) => n != null);
+    const moyenne = notes.length ? ` Moyenne ${(notes.reduce((a, b) => a + b, 0) / notes.length).toFixed(1).replace(".", ",").replace(",0", "")}/10 sur ${notes.length}.` : "";
+    return `<div class="vide"><b>Pour t'entraîner</b> : les questions probables sur ce dossier. Réponds à voix haute, je te note.${moyenne}</div><div class="entr">` +
+      e.entrainement.map(([q, court, long, note], i) => `<details><summary><span>${echapper(q)}</span>${note != null ? `<span class="note ${classeNote(note)}">${String(note).replace(".", ",")}/10</span>` : ""}</summary><div class="reponse">${mettreEnForme(e.longueur === "long" && long ? long : court)}</div><button class="lien" data-action="exercice" data-arg="${i}">M'entraîner à voix haute</button></details>`).join("") + "</div>";
+  }
   return `<div class="vide">${echapper(e.vide || "")}</div>`;
 }
 
@@ -317,19 +356,21 @@ function touche(id, t) { $(id).textContent = t || ""; $(id).hidden = !t; }
 function afficher(e) {
   etat = e;
   const ecoute = e.etat === "enregistre";
-  $("app").className = "app " + (ecoute ? "ecoute" : "repos") + (e.compact ? " compact" : "");
+  $("app").className = "app " + (ecoute ? "ecoute" : "repos") + (e.compact ? " compact" : "") + (e.exercice ? " exercice" : "");
   $("sujet-nom").textContent = e.sujet || "Aucun sujet";
   $("sujet").disabled = !e.menu_actif;
   if (!e.menu_actif) $("menu").hidden = true;
   $("etat-txt").textContent = e.statut || "";
   $("etat").title = e.statut_long || e.statut || "";
   choisir("longueur", e.longueur);
+  $("longueur").hidden = !!e.doc;      // entraînement, compte rendu : un seul texte
   $("longueur").title = "Court ou détaillé" + (e.touches.longueur ? ` (${e.touches.longueur})` : "");
   $("alt").hidden = !e.alt;
   if (e.alt) $("alt-txt").textContent = e.alt;
   $("suiv").title = "Autre question possible" + (e.touches.autre ? ` (${e.touches.autre})` : "");
   $("verif").className = "verif " + (e.verif_etat || "");
   $("verif").textContent = { encours: "Vérification…", ok: "✓ Vérifié", faux: "✕ Erreur corrigée en vert" }[e.verif_etat] || "";
+  if (e.doc?.note) { const n = parseFloat(e.doc.note.replace(",", ".")); $("verif").className = "verif note " + classeNote(n); $("verif").textContent = "Note : " + e.doc.note; }
   $("question").hidden = !e.question;
   $("question").textContent = e.question || "";
   const html = contenu(e), z = $("defile");
@@ -343,7 +384,10 @@ function afficher(e) {
   touche("k-ecouter", e.etat === "pret" && e.touches.ecouter);
   touche("k-question", e.touches.question);
   touche("k-ecran", e.touches.ecran);
-  $("chrono").textContent = e.chrono || "0:00";
+  $("chrono").textContent = $("chrono-fini").textContent = e.chrono || "0:00";
+  $("cr").hidden = !e.compte_rendu;
+  $("saisie-txt").disabled = !(e.etat === "pret" || (ecoute && e.mode !== "arret"));
+  $("saisie-txt").placeholder = ecoute ? "Écrire une question (le son reste en contexte)…" : "Écrire une question sur l'écran ou le dossier…";
   $("ecouter-txt").textContent = e.bouton || "Écouter";
   $("ecouter").disabled = !!e.bouton_inactif;
   $("ecouter").classList.toggle("principal", !e.bouton_secondaire);
@@ -355,6 +399,7 @@ function afficher(e) {
     choisir("mode", e.mode, libre);
     $("mode-aide").textContent = EXPLIQUE[e.mode];
     remplir("langue", r.langues, r.langues.indexOf(r.langue), libre);
+    remplir("type", r.types || ["Général"], Math.max(0, (r.types || []).indexOf(r.type)), libre);
     remplir("ecran-choix", r.ecrans, r.ecran, libre);
     remplir("modele", r.modeles.length ? r.modeles : ["Chargement…"], Math.max(0, r.modeles.indexOf(r.modele)), libre && r.modeles.length > 0);
     document.querySelectorAll(".interrupteur").forEach((s) => {
@@ -424,7 +469,8 @@ document.addEventListener("click", (ev) => {
   if (!t.closest("#menu")) $("menu").hidden = true;
   if (t.closest("#ouvrir-reglages")) $("feuille").classList.add("on");
   else if (t.closest("#fermer-reglages")) $("feuille").classList.remove("on");
-  else if (t.closest("#ecouter, #stop")) agir("bascule");
+  else if (t.closest("#ecouter, #stop, #fini")) agir("bascule");
+  else if (t.closest("#cr")) agir("compte_rendu");
   else if (t.closest("#question-btn")) agir("question");
   else if (t.closest("#ecran")) agir("ecran");
   else if (t.closest("[data-autre]")) agir("autre", +t.closest("[data-autre]").dataset.autre);
@@ -436,6 +482,12 @@ document.addEventListener("click", (ev) => {
   else if (t.closest(".interrupteur")) { const s = t.closest(".interrupteur"); agir(s.dataset.cle, s.getAttribute("aria-checked") !== "true"); }
 });
 $("langue").addEventListener("change", (ev) => agir("langue", etat.reglages.langues[+ev.target.value]));
+$("type").addEventListener("change", (ev) => agir("type", etat.reglages.types[+ev.target.value]));
+$("saisie").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const champ = $("saisie-txt");
+  if (champ.value.trim()) { agir("tapee", champ.value.trim()); champ.value = ""; }
+});
 $("ecran-choix").addEventListener("change", (ev) => agir("ecran_choix", +ev.target.value));
 $("modele").addEventListener("change", (ev) => agir("modele", etat.reglages.modeles[+ev.target.value]));
 document.addEventListener("keydown", (ev) => {
@@ -444,10 +496,10 @@ document.addEventListener("keydown", (ev) => {
 
 // ---------------- Démo : ouvrir le fichier directement dans un navigateur ----------------
 if (!location.protocol.startsWith("http")) {   // pywebview sert la page en http : ailleurs, démo
-  const ENTR = [["Quel est le budget global ?", "• 420 000 € HTVA, honoraires non compris\n• Réserve imprévus : 8 %", ""],
+  const ENTR = [["Quel est le budget global ?", "• 420 000 € HTVA, honoraires non compris\n• Réserve imprévus : 8 %", "", 8],
     ["Qu'a-t-on décidé pour le sol du salon ?", "• Parquet chêne massif à la place du carrelage\n• Surcoût accepté : 6 200 € HTVA", ""],
     ["L'escalier est-il choisi ?", "• Pas encore : acier ou bois, avant le 18 décembre", ""]];
-  const reglages = { langues: ["Français", "Néerlandais", "Anglais", "Détection auto"], langue: "Néerlandais", ecrans: ["Écran 1 (2560 x 1440)"], ecran: 0, modeles: ["qwen3.5:9b"], modele: "qwen3.5:9b", micro: true, penser: false, son: false, verrou: false };
+  const reglages = { types: ["Général", "Entretien d'embauche", "Réunion de projet", "Vente ou négociation", "Cours ou présentation"], type: "Réunion de projet", langues: ["Français", "Néerlandais", "Anglais", "Détection auto"], langue: "Néerlandais", ecrans: ["Écran 1 (2560 x 1440)"], ecran: 0, modeles: ["qwen3.5:9b"], modele: "qwen3.5:9b", micro: true, penser: false, son: false, verrou: false };
   const base = { sujet: "contexte", sujet_chemin: "C:\\contexte", dossiers: [["C:\\contexte", "contexte", "C:\\"]], menu_actif: true, etat: "pret", longueur: "court", mode: "appui",
     touches: { ecouter: "F9", question: "F8", ecran: "F6", longueur: "F10", autre: "F7" }, statut: "Prêt", entrainement: ENTR, bouton: "Écouter", reglages };
   const ecoute = { ...base, etat: "enregistre", menu_actif: false, chrono: "1:23", statut: "Réponse en 1,4 s · j'écoute", alt: "1/3", question: "Wat is het totale budget?",
@@ -458,6 +510,15 @@ if (!location.protocol.startsWith("http")) {   // pywebview sert la page en http
     faux: { ...ecoute, verif_etat: "faux", verif: "⚠ Fout\n❌ 420 000 € inclusief btw\n🗣 « Correctie: het is 420 000 euro exclusief btw. »\n✔ Het budget is 420 000 euro exclusief btw." },
     lecture: { ...base, bouton: "Arrêter la lecture", bouton_secondaire: true, progression: 0.42, lecture: "Fiche 3 sur 7 : plans/plan_rez.pdf", statut: "Lecture du dossier · 42 %" },
     compact: { ...ecoute, mode: "arret", compact: true },
+    repos_cr: { ...base, compte_rendu: true },
+    exercice: { ...base, etat: "enregistre", menu_actif: false, exercice: true, chrono: "0:42", statut: "Je t'écoute", question: ENTR[1][0],
+      doc: { titre: ENTR[1][0], texte: "", aide: "Réponds à voix haute, comme en vrai. Appuie sur « J'ai fini » quand c'est fini.", actions: [] } },
+    note: { ...base, question: ENTR[1][0], statut: "Note : 6/10", doc: { titre: ENTR[1][0], note: "6/10",
+      texte: "• ✓ La décision est juste : parquet chêne massif à la place du carrelage\n• ✗ Le surcoût n'est pas cité : 6 200 € HTVA, accepté par les clients\n🗣 On a remplacé le carrelage du salon par un parquet en chêne massif. Le surcoût est de 6 200 euros hors TVA, et les clients l'ont accepté.",
+      aide: "Ce que j'ai entendu : on a choisi le parquet en chêne pour le salon à la place du carrelage", actions: [["exercice", 1, "Réessayer"], ["exercice", 2, "Question suivante"], ["fermer", null, "Toutes les questions"]] } },
+    cr: { ...base, question: "Compte rendu", statut: "Compte rendu enregistré", doc: { titre: "Compte rendu",
+      texte: "Résumé\nRéunion de chantier sur les finitions du rez-de-chaussée. Le budget reste à 420 000 € HTVA.\nDécisions\n• Parquet chêne massif dans le salon (+6 200 € HTVA)\nÀ faire pour moi\n• Envoyer les deux devis d'escalier avant le 18 décembre\nÀ faire pour les autres\n• Les clients choisissent entre acier et bois\nQuestions restées ouvertes\n• Date de pose du parquet",
+      actions: [["ouvrir_fichier", "C:\\x.md", "Ouvrir le fichier"], ["fermer", null, "Fermer"]] } },
     install: { ...base, install: { carte: "NVIDIA GeForce RTX 3060 Ti · 8 Go", en_cours: false, fini: false, elements: [
       { id: "ollama", nom: "Ollama", detail: "fait tourner l'IA sur ton PC (gratuit)", taille: "1 Go", coche: true, obligatoire: true, etat: "" },
       { id: "qwen3.5:9b", nom: "qwen3.5:9b", detail: "le plus juste, lit très bien l'écran", taille: "6.6 Go", coche: false, avertissement: "trop gros pour ta carte, sera lent", etat: "" },

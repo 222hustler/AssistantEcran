@@ -56,6 +56,44 @@ IMPOSEE = ("Non, la question était plutôt : « %s ». Réponds à celle-là, m
 N_AUTRES = 2             # questions de rechange préparées après chaque appui sur « Question »
 VERIF = "Réponse rapide déjà affichée, À CONTRÔLER :\n<<<\n%s\n>>>\n\nNe réponds pas à la question : contrôle cette réponse comme un examinateur strict, avec mes fiches, le son et l'écran.\nÉtape 1. Écris « CONTRÔLE: » puis une ligne par affirmation technique de la réponse (puces ET texte) : « - <affirmation en 3 à 8 mots> → JUSTE » ou « → FAUX : <la vérité> ». Ajoute une ligne qui dit si la question comprise est bien celle qui a été posée.\nUne affirmation vraie mais incomplète ou peu précise est JUSTE. Seuls comptent comme FAUX : un fait, une commande, un chiffre ou un comportement faux, ou une mauvaise question. Le style, le niveau de détail ou le contexte manquant ne sont jamais FAUX. Avant d'écrire FAUX, relis l'affirmation : si la vérité que tu écrirais dit la même chose, c'est JUSTE.\nÉtape 2. Écris la ligne « VERDICT » puis :\n- si tout est JUSTE : « ✅ Juist » et rien d'autre.\n- sinon : « ⚠ Fout » puis, pour chaque FAUX : « ❌ <ce que j'ai dit de faux, 3 à 8 mots> » et la ligne suivante « 🗣 « <la phrase exacte à dire pour me rattraper, à la première personne, courte et simple, qui commence par « Correctie: » / « Correction : »> » ». Termine par « ✔ » et la bonne réponse complète en 1 à 3 phrases courtes.\nÉcris tout dans la même langue que la réponse rapide.\n"
 VOTES = 3                # vérifications rapides : ⚠ seulement si la majorité trouve une faute
+# question tapée au clavier : pas de transcription abîmée, la question est exacte
+TAPEE = ("\n(Je viens de TAPER cette question au clavier : « %s ». C'est elle qu'il faut traiter, "
+         "exactement. Le son et l'écran ne servent que de contexte.)")
+# type de discussion (réglages) : une ligne de plus en fin de message, le système reste en cache
+TYPES = {
+    "Général": "",
+    "Entretien d'embauche": "C'est un entretien d'embauche. Question sur mon expérience ou mise en "
+        "situation (« parlez-moi d'une fois où… », « comment réagiriez-vous si… ») : méthode STAR, une "
+        "puce par étape (situation, tâche, action, résultat chiffré si possible), avec un exemple tiré "
+        "de QUI JE SUIS ou de mes fiches. Si l'histoire elle-même n'y est pas écrite, ne l'invente pas : "
+        "le cadre connu (employeur, stage, projet) reste, mais ce qui s'est passé va entre [crochets], par "
+        "exemple « • Situation : pendant mon stage, [le désaccord avec un collègue] ». Un défaut : un vrai défaut "
+        "et ce que je fais pour le corriger.",
+    "Réunion de projet": "C'est une réunion de projet. Je réponds comme un collègue qui fait avancer : "
+        "ma position, la raison avec les chiffres ou décisions des documents, puis la prochaine étape "
+        "(qui fait quoi, pour quand).",
+    "Vente ou négociation": "C'est une vente ou une négociation. Face à une objection : je la reconnais, "
+        "je réponds avec un bénéfice concret et chiffré, puis je propose l'étape suivante. Je ne cède "
+        "jamais sur le prix sans contrepartie.",
+    "Cours ou présentation": "C'est une question après un cours ou une présentation : la définition "
+        "simple, un exemple concret, puis la limite ou la nuance.",
+}
+type_discussion = "Général"     # choisi dans les réglages, comme sujet
+EVALUER = ("TÂCHE SPÉCIALE, entraînement : ne réponds pas à ma place. On m'a posé cette question :\n"
+           "« %s »\n\nRéponse attendue, préparée d'après mes documents :\n%s\n\nCe que j'ai répondu à "
+           "l'oral (transcription automatique, parfois abîmée : un mot mal transcrit n'est pas une faute) :\n"
+           "%s\n\nNote-moi comme un examinateur exigeant mais juste : le fond (exact, les points "
+           "importants, un exemple concret) et la forme (direct, clair, assez court pour être dit). "
+           "Rien dit ou hors sujet : 0/10.\nFormat exact, sans titres ni gras :\nNOTE: <0 à 10>/10\n"
+           "• ✓ <ce qui était bien> (1 à 3 puces, ou aucune)\n• ✗ <ce qui manquait ou était faux> (1 à 3 "
+           "puces)\n🗣 <la meilleure réponse à dire, à la première personne, naturelle, 3 à 6 phrases>\n")
+COMPTE_RENDU = ("Voici la transcription automatique d'une discussion, souvent abîmée : devine les mots mal "
+                "entendus d'après le sujet. [Moi], c'est moi ; [Interlocuteur], les autres.\n<<<\n%s\n>>>\n\n"
+                "Écris le compte rendu, sans gras, avec ces titres exacts, chacun seul sur sa ligne :\n"
+                "Résumé\n(3 à 5 phrases)\nDécisions\n• …\nÀ faire pour moi\n• … (avec l'échéance si elle a "
+                "été dite)\nÀ faire pour les autres\n• …\nQuestions restées ouvertes\n• …\nSous un titre "
+                "sans rien : « • Aucune ». N'invente rien qui n'a pas été dit.\n")
+TRANSCRIPTION_MAX = 30000   # caractères (~45 min de réunion) : avec la réponse, ça tient dans CONTEXTE
 IMAGES_MAX = 3           # captures envoyées à l'IA (moins = plus rapide)
 TAILLE_IMAGE = 1280      # côté le plus long, en pixels
 INTERVALLE = 0.8         # secondes entre deux captures
@@ -295,18 +333,48 @@ def repondre(modele, images, texte, annule, penser=False, contexte=None, langue=
               "puis les puces « • », la ligne ===, puis la réponse complète à la première personne "
               "(je), jamais « tu ». Commande exacte et à jour, aucune option inventée. Commande "
               "destructrice : la première puce commence par ATTENTION / LET OP / WARNING.\n"
+              + (TYPES.get(type_discussion, "") + "\n").lstrip()
               + REPONDS_EN.get(langue, "Réponds dans la langue de l'interlocuteur."))
-    consigne = systeme()
-    corps = {
+    return _flux({
         "model": modele, "stream": True, "think": penser, "keep_alive": "30m",
         "options": {"num_ctx": CONTEXTE, "num_predict": 6000 if penser else 2000,
                     "temperature": 0.2},
         "messages": [
-            {"role": "system", "content": consigne},
+            {"role": "system", "content": systeme()},
             {"role": "user", "images": [base64.b64encode(i).decode() for i in images],
              "content": texte},
         ] + [{"role": r, "content": c} for r, c in suite],   # même début : Ollama reprend son cache
-    }
+    }, annule)
+
+
+def evaluer(modele, question, attendue, dit, annule, langue=None):
+    """Entraînement : note sur 10 de ma réponse dite à voix haute, ce qui manque, et mieux à dire."""
+    texte = EVALUER % (question, attendue or "(aucune)", dit or "(rien entendu)")
+    fiches = fiches_pour(question)
+    if fiches:
+        texte = "Mes fiches trouvées pour cette question :\n" + fiches + "\n\n" + texte
+    texte += (TYPES.get(type_discussion, "") + "\n").lstrip() + REPONDS_EN.get(langue, "Réponds en français.")
+    return _flux({"model": modele, "stream": True, "think": False, "keep_alive": "30m",
+                  "options": {"num_ctx": CONTEXTE, "num_predict": 900, "temperature": 0.2},
+                  "messages": [{"role": "system", "content": systeme()},   # même système : en cache
+                               {"role": "user", "content": texte}]}, annule)
+
+
+def ecrire_compte_rendu(modele, transcription, annule, langue=None):
+    """Après l'écoute : résumé, décisions, choses à faire, questions ouvertes."""
+    # ponytail: une réunion de plus de ~45 min n'est résumée que sur sa fin ; résumer par morceaux si besoin
+    resume = du_sujet("resume.txt")
+    sujet = open(resume, encoding="utf-8").read()[:3000] if resume and os.path.exists(resume) else ""
+    return _flux({"model": modele, "stream": True, "think": False, "keep_alive": "30m",
+                  "options": {"num_ctx": CONTEXTE, "num_predict": 1500, "temperature": 0.2},
+                  "messages": [{"role": "system", "content": "Tu écris des comptes rendus de réunion "
+                                "clairs, courts et fidèles.\n\n" + (("SUJET :\n" + sujet) if sujet else "")},
+                               {"role": "user", "content": COMPTE_RENDU % transcription[-TRANSCRIPTION_MAX:]
+                                + REPONDS_EN.get(langue, "Écris dans la langue de la discussion.")}]}, annule)
+
+
+def _flux(corps, annule):
+    """Envoie la demande à Ollama et rend le texte morceau par morceau."""
     r = http.post(OLLAMA + "/api/chat", json=corps, stream=True, timeout=(5, 600))
     if r.status_code == 400 and "think" in r.text:
         del corps["think"]
@@ -369,7 +437,8 @@ def question_de(rep):
 
 def entendu(texte):
     """La dernière intervention, sans la note du bouton Question."""
-    return re.sub(r"\s+", " ", texte.replace(DEMANDE, "").replace(DEMANDE_ECRAN, ""))[-500:].strip()
+    return re.sub(r"\s+", " ", re.sub(r"\n\(Je viens de TAPER.*", "", texte, flags=re.S)
+                  .replace(DEMANDE, "").replace(DEMANDE_ECRAN, ""))[-500:].strip()
 
 
 def autres_de(brut, question, n=N_AUTRES):
@@ -402,7 +471,8 @@ assert question_de("QUESTION: Wat doet dat?\n• a\n===\nb") == ("Wat doet dat?"
 assert question_de("…") == (None, "") and question_de("• a") == ("", "• a")
 assert verdict("CONTRÔLE:\n- a → JUSTE\nVERDICT\n✅ Juist\n• a") == "✅ Juist\n• a"
 assert verdict("**VERDICT**\n⚠ Fout") == "⚠ Fout" and verdict("✅ ok") == "✅ ok"
-assert entendu("[Interlocuteur] a\nb" + DEMANDE) == "[Interlocuteur] a b"
+assert entendu("[Interlocuteur] a\nb" + DEMANDE) == "[Interlocuteur] a b" == entendu("[Interlocuteur] a b" + TAPEE % "x")
+assert DEMANDE not in DEMANDE_ECRAN and DEMANDE not in TAPEE and all(t in TYPES for t in ("Général", type_discussion))
 assert autres_de("1. QUESTION: Pourquoi Netmiko ?\n2) « Pourquoi Netmiko ? »\n- Que fait ios_config backup ?\n"
                  "• une puce de réponse.\nQUESTION: AUCUNE",
                  "Pourquoi NETCONF ?") == ["Pourquoi Netmiko ?", "Que fait ios_config backup ?"]
@@ -543,6 +613,23 @@ def liste_ecrans():
                 for i, m in enumerate(s.monitors[1:], 1)]
 
 
+def griser(im, masque, zone):
+    """Grise notre propre fenêtre sur la capture : l'IA ne doit pas se lire elle-même."""
+    if masque:
+        x, y, w, h = masque
+        x, y = x - zone["left"], y - zone["top"]
+        ImageDraw.Draw(im).rectangle((x, y, x + w, y + h), fill=(90, 90, 90))
+    return im
+
+
+def capture(ecran, masque=None):
+    """Une seule capture de l'écran, en JPEG prêt pour l'IA."""
+    with mss.mss() as sct:
+        zone = sct.monitors[min(ecran, len(sct.monitors) - 1)]
+        g = sct.grab(zone)
+        return Captures._jpeg(griser(Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX"), masque, zone))
+
+
 class Captures:
     """Garde une image à chaque fois que l'écran change vraiment."""
 
@@ -597,8 +684,10 @@ class Captures:
 
 # ------------------------------------------------------------------ Moteur
 class Session:
-    def __init__(self, modele, ecran, micro, penser, direct, langue, manuel=False):
+    def __init__(self, modele, ecran, micro, penser, direct, langue, manuel=False, entrainement=None):
         self.modele, self.ecran, self.micro, self.penser = modele, ecran, micro, penser
+        self.entrainement = entrainement   # (question, réponse attendue) : ma réponse dite sera notée
+        self.tapee = None                  # question tapée au clavier pendant l'écoute
         self.direct, self.langue = direct or manuel, langue
         self.manuel, self.demande = manuel, threading.Event()   # sur demande : je dis quand il y a une question
         self.sur_ecran = False      # bouton « Question écran » : la question est écrite, pas dite
@@ -646,8 +735,9 @@ class Moteur:
                 self._erreur(e, None)
         threading.Thread(target=f, daemon=True).start()
 
-    def demarrer(self, modele, ecran, micro, penser=False, direct=False, langue=LANGUE, manuel=False):
-        s = Session(modele, ecran, micro, penser, direct, langue, manuel)
+    def demarrer(self, modele, ecran, micro, penser=False, direct=False, langue=LANGUE, manuel=False,
+                 entrainement=None):
+        s = Session(modele, ecran, micro, penser, direct, langue, manuel, entrainement)
         threading.Thread(target=self._session, args=(s,), daemon=True).start()
         return s
 
@@ -657,11 +747,47 @@ class Moteur:
         s.stop.set()
 
     @staticmethod
-    def question(s, ecran=False):
+    def question(s, ecran=False, tapee=None):
         """Bouton « Question » : une question vient d'être posée, réponds-y maintenant.
-        ecran : elle est écrite à l'écran (chat, message…), le son n'est que du contexte."""
-        s.sur_ecran = ecran
+        ecran : elle est écrite à l'écran (chat, message…), le son n'est que du contexte.
+        tapee : je l'ai tapée au clavier."""
+        s.sur_ecran, s.tapee = ecran, tapee
         s.demande.set()
+
+    def _seul(self, travail, modele, langue, penser=False):
+        """Un travail hors écoute (question tapée, compte rendu), annulable comme une session."""
+        s = Session(modele, 1, False, penser, False, langue)
+
+        def f():
+            try:
+                travail(s)
+            except Exception as e:
+                if not s.annule.is_set():
+                    self._erreur(e, s)
+        threading.Thread(target=f, daemon=True).start()
+        return s
+
+    def demander(self, question, modele, ecran, penser=False, langue=LANGUE):
+        """Question tapée au repos : l'écran actuel et la question, une seule réponse."""
+        def travail(s):
+            t, premier = time.monotonic(), None
+            for m in repondre(modele, [capture(ecran, self.masque)], TAPEE % question, s.annule, penser,
+                              langue=langue):
+                premier = premier or time.monotonic() - t
+                self.emettre("morceau", m, s)
+            if not s.annule.is_set():
+                if premier is None:
+                    raise Erreur("Le modèle n'a rien répondu. Réessaie ou choisis un autre modèle.")
+                self.emettre("fini", (0, premier, time.monotonic() - t), s)
+        return self._seul(travail, modele, langue, penser)
+
+    def compte_rendu(self, transcription, modele, langue=LANGUE):
+        def travail(s):
+            for m in ecrire_compte_rendu(modele, transcription, s.annule, langue):
+                self.emettre("doc_morceau", m, s)
+            if not s.annule.is_set():
+                self.emettre("doc_fin", None, s)
+        return self._seul(travail, modele, langue)
 
     @staticmethod
     def annuler(s):
@@ -684,11 +810,7 @@ class Moteur:
                 while True:
                     fin = s.stop.is_set()
                     g = sct.grab(zone)
-                    im = Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX")
-                    if self.masque:
-                        x, y, w, h = self.masque
-                        x, y = x - zone["left"], y - zone["top"]
-                        ImageDraw.Draw(im).rectangle((x, y, x + w, y + h), fill=(90, 90, 90))
+                    im = griser(Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX"), self.masque, zone)
                     captures.ajouter(im, force=fin)
                     if fin:
                         return
@@ -755,12 +877,13 @@ class Moteur:
                     # page « réfléchie » : plus de transcription brute autour de la question
                     long = "\n".join(["%s\n[Moi] %s" % e for e in s.echanges[-6:]]
                                      + [self._assembler(textes[max(0, debut - 30):debut])])
+                    tapee, s.tapee = s.tapee, None
                     # rien de neuf entendu depuis ma dernière réponse : la question ne peut être qu'écrite
-                    ecrite, s.sur_ecran = s.sur_ecran or fin == s.repondu, False
-                    # question écrite : l'écran actuel seul (plus rapide), la question y est
-                    images = captures.pendant(math.inf) if ecrite else captures.pendant(t0)
+                    ecrite, s.sur_ecran = not tapee and (s.sur_ecran or fin == s.repondu), False
+                    # question écrite ou tapée : l'écran actuel seul (plus rapide)
+                    images = captures.pendant(math.inf) if ecrite or tapee else captures.pendant(t0)
                     tour = self._tour(s, images, self._assembler(textes[debut:fin])
-                                      + (DEMANDE_ECRAN if ecrite else DEMANDE),
+                                      + (TAPEE % tapee if tapee else DEMANDE_ECRAN if ecrite else DEMANDE),
                                       contexte.strip(), fin, maintenant, force=True, approfondir=long.strip())
                     attente, vu_ecran = False, captures.change
                     continue
@@ -798,6 +921,9 @@ class Moteur:
                     tour.set()
                 if son:
                     son.fermer()
+                for p in pistes:      # la toute fin compte pour le compte rendu
+                    self._avaler(p, textes, s, True)
+                self.emettre("transcription", self._assembler(textes), s)
                 self.emettre("fini_direct", None, s)
                 return
             self.emettre("capture_finie", None, s)
@@ -811,6 +937,14 @@ class Moteur:
                 self._avaler(p, textes, s, True)
             texte = self._assembler(textes)
             self.emettre("entendu", texte, s)
+            if s.entrainement:        # ma réponse dite au micro, notée
+                dit = self._assembler([t for t in textes if t[1] == "Moi"]) or texte
+                for m in evaluer(s.modele, *s.entrainement, dit, s.annule, s.langue):
+                    self.emettre("doc_morceau", m, s)
+                if not s.annule.is_set():
+                    self.emettre("doc_fin", dit, s)
+                return
+            self.emettre("transcription", texte, s)
             t_texte = time.monotonic() - s.t_stop
             if s.penser:
                 self.emettre("statut", "Réflexion en cours…", s)
@@ -886,8 +1020,8 @@ class Moteur:
                                        reste.partition("===")[2].strip() or reste.strip()))
                     self.emettre("fin_tour", (tour.premier, time.monotonic() - fin_phrase), s)
                     if approfondir is not None:   # après la rapide : la carte ne fait qu'une chose à la fois
-                        # texte lu à l'écran : pas mal entendu, pas d'autres questions à deviner
-                        autres = [] if DEMANDE_ECRAN in texte else self._autres_questions(s, texte, q, tour)
+                        # question lue à l'écran ou tapée : pas mal entendue, pas d'autres questions à deviner
+                        autres = self._autres_questions(s, texte, q, tour) if DEMANDE in texte else []
                         if autres:
                             self._autre_reponse(s, images, texte, contexte, rep, autres[0], 0, tour)
                         self._verifier(s, images, texte, approfondir, rep, tour)

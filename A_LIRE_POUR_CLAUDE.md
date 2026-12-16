@@ -16,7 +16,12 @@ La fenêtre est une page HTML affichée par pywebview (Edge WebView2). L'ancienn
   - `mettreEnForme(texte, verif)` transforme la réponse en HTML (puces, blocs de code avec Copier, ⚠).
   - Pendant la vérification, `fautes()` lit les lignes ❌ / 🗣 du verdict, et `pointFautif()` retrouve la puce fausse grâce aux mots en commun. Cette puce est barrée, et la correction s'affiche en vert juste en dessous. Si aucune puce ne correspond, la correction va en tête.
   - Hors de pywebview, par exemple quand on ouvre le fichier dans un navigateur, la page montre des démos : `DEMO.pret`, `faux`, `ok`, `lecture`, `compact`, `install`.
-- `moteur.py` (classe `Moteur`) : capture, Whisper, appels à Ollama, recherche des fiches, vérification. Il émet des événements : `statut`, `modeles`, `pret`, `nouvelle`, `morceau`, `fin_tour`, `autres`, `autre_morceau`, `autre_fin`, `nouvelle2`, `fin2`, `coupe`, `fini`, `fini_direct`, `erreur`, `entendu`, `alerte`, `capture_finie`.
+- `moteur.py` (classe `Moteur`) : capture, Whisper, appels à Ollama, recherche des fiches, vérification. Il émet des événements : `statut`, `modeles`, `pret`, `nouvelle`, `morceau`, `fin_tour`, `autres`, `autre_morceau`, `autre_fin`, `nouvelle2`, `fin2`, `coupe`, `fini`, `fini_direct`, `erreur`, `entendu`, `alerte`, `capture_finie`, `transcription`, `doc_morceau`, `doc_fin`.
+  - Toutes les demandes à Ollama passent par `_flux()`.
+  - `Moteur._seul()` lance un travail hors écoute, annulable comme une session : `demander()` (question tapée au repos, avec une capture de l'écran) et `compte_rendu()`.
+  - Une `Session` avec `entrainement=(question, réponse attendue)` enregistre le micro, puis `evaluer()` note la réponse dite (piste « Moi » seulement).
+  - Pendant l'écoute, `question(s, tapee=…)` ajoute `TAPEE` à la place de `DEMANDE` : pas d'autres questions possibles, puisque rien n'a pu être mal entendu.
+- `app_web.py` affiche un `doc` (entraînement noté, compte rendu) à la place de la réponse : `{titre, texte, aide, note, actions}`. Les actions sont des liens de la page (`exercice`, `fermer`, `ouvrir_fichier`). `noter()` retire la ligne `NOTE: x/10` et la note va dans `<dossier>/_assistant/notes.json`.
 - `preparer.py` : lit le dossier choisi et écrit dans `<dossier>/_assistant/`. Le fichier `_assistant/sources.json` garde l'empreinte des documents (date et taille), et `a_jour()` s'en sert pour savoir s'il faut relire.
 - `carte.py` : `profil()` donne (modèle Ollama, Whisper, description) selon la mémoire vidéo lue par `nvidia-smi`. `moteur.MODELE_CONSEILLE` et `moteur.WHISPER_GPU` en viennent.
 - `installation.py` : l'écran du premier lancement. `il_manque()` regarde s'il manque Ollama, un modèle de vision ou Whisper. `elements()` construit la liste à cocher, et `installer()` fait le travail : winget pour Ollama, `/api/pull` en flux pour les modèles, `download_model` pour Whisper, dont la progression est mesurée en regardant grossir le cache. `ollama_exe()` trouve Ollama même juste après son installation, quand le PATH de l'app n'est pas encore à jour.
@@ -51,7 +56,9 @@ La fenêtre est une page HTML affichée par pywebview (Edge WebView2). L'ancienn
   - Autre question : F7, Ctrl+Alt+D.
   - Court/Détaillé : Ctrl+Alt+W, F10.
 - Modes : **Sur demande** (`appui`), **Tout seul** (`auto`) et **Après Stop** (`arret`). Pendant l'enregistrement, Après Stop réduit la fenêtre à une barre.
-- La vérification (`VOTES = 3`, à la majorité) et les autres questions possibles (`N_AUTRES = 2`) ne tournent qu'après un appui sur Question. Il n'y a pas d'autres questions pour une question lue à l'écran.
+- La vérification (`VOTES = 3`, à la majorité) et les autres questions possibles (`N_AUTRES = 2`) ne tournent qu'après un appui sur Question (ou une question tapée). Il n'y a pas d'autres questions pour une question lue à l'écran ou tapée.
+- `moteur.TYPES` : une ligne par type de discussion, ajoutée en fin de message (jamais dans le système, pour garder le cache). `moteur.type_discussion` est réglé par la fenêtre, comme `moteur.sujet`. Le type Entretien demande la méthode STAR et interdit d'inventer l'anecdote : ce qui n'est pas dans `moi.txt` va entre [crochets].
+- Le compte rendu a son propre prompt système court (pas la consigne) et coupe la transcription à `TRANSCRIPTION_MAX` caractères pour tenir dans `CONTEXTE`.
 - Pour trouver la question, la Question regarde `FENETRE = 40` secondes de son et `IMAGES_MAX = 3` captures.
 
 ## Fichiers personnels (jamais dans le dépôt, voir `.gitignore`)
@@ -102,3 +109,4 @@ Faits, chiffres, code, résultats…
 - Ouvre `interface/index.html` dans un navigateur et lance `afficher(DEMO.faux)` (ou `install`, `lecture`…) dans la console pour voir chaque état.
 - Test réel : mode Sur demande, une vidéo d'entretien avec sous-titres, puis F8. La réponse doit commencer en ~2 s, et la vérification arriver quelques secondes plus tard.
 - `journal.txt` montre chaque tour : ce qui a été entendu, la réponse et les temps.
+- Mesuré sur RTX 3080 Ti avec `qwen3.5:9b` : une note d'entraînement en ~1,5 s, un compte rendu en ~2 s, une question tapée en ~1,7 s.

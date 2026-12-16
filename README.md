@@ -4,6 +4,8 @@ Un assistant en direct pour Windows, **100 % local et gratuit**. Pendant une ré
 
 Tu peux aussi lui donner un dossier avec tous les documents d'un projet (PDF, Word, notes, images, plans). Il le lit avant la réunion, en tire des fiches et des questions d'entraînement, puis s'en sert pour répondre avec les vrais chiffres, noms et décisions.
 
+Avant la réunion, il te fait **t'entraîner** : il pose les questions probables, tu réponds à voix haute, il te note sur 10 et te dit quoi améliorer. Après, il écrit le **compte rendu** : résumé, décisions, choses à faire.
+
 Rien ne part sur Internet : la transcription (Whisper) et l'IA (Ollama) tournent sur ton PC.
 
 <p align="center">
@@ -60,7 +62,8 @@ fiches de ton dossier (trouvées par mots-clés) ─────┘             
 3. **Écran** (F6) : à utiliser quand la question est **écrite** à l'écran (chat, message, diapo). L'app la lit sur la capture actuelle et garde le son comme contexte. Question fait la même chose tout seul quand rien de neuf n'a été dit depuis la dernière réponse.
 4. La réponse arrive d'abord en points rapides (**Court**), puis en texte complet (**Détaillé**). F10 passe de l'un à l'autre.
 5. Après une Question, l'IA **vérifie** sa réponse en fond, en contrôlant chaque affirmation (environ 5 s). Elle le fait jusqu'à 3 fois et ne signale une faute que si la majorité en trouve une. En haut de la carte s'affiche « ✓ Vérifié » ou « ✕ Erreur corrigée en vert ». Le point faux est barré, et juste en dessous, en vert, s'affiche la phrase à dire pour te rattraper.
-6. La transcription peut se tromper sur un mot. Après une Question entendue, l'IA propose donc aussi **2 autres questions possibles** (des mots qui sonnent pareil) et prépare leurs réponses en fond. Tu passes de l'une à l'autre avec **‹ 1/3 ›** ou F7.
+6. Tu peux aussi **écrire une question** dans le champ au-dessus des boutons. Pendant l'écoute, ce qui vient d'être dit sert de contexte ; au repos, l'app regarde ton écran et ton dossier.
+7. La transcription peut se tromper sur un mot. Après une Question entendue, l'IA propose donc aussi **2 autres questions possibles** (des mots qui sonnent pareil) et prépare leurs réponses en fond. Tu passes de l'une à l'autre avec **‹ 1/3 ›** ou F7.
 
 ### Quand répondre (réglages)
 
@@ -78,6 +81,20 @@ Clique sur le titre en haut de la fenêtre, puis sur **Choisir un dossier…**. 
 L'app lit le dossier toute seule, avec la progression affichée, et le relit quand tu ajoutes, modifies ou enlèves un fichier. Elle range son travail dans un sous-dossier `_assistant/` : un résumé, des fiches en français, néerlandais et anglais, le vocabulaire du sujet, et 15 questions probables avec leurs réponses. Elle ne modifie jamais tes fichiers.
 
 Au repos, la carte montre ces **questions d'entraînement** : clique sur une question pour voir sa réponse. Le menu du titre permet aussi de revenir à **Aucun sujet**, d'ouvrir le dossier ou de le relire en entier.
+
+### S'entraîner avant la réunion
+
+Ouvre une question d'entraînement et clique sur **M'entraîner à voix haute**. Réponds au micro comme en vrai, puis clique sur **J'ai fini**. L'app te donne :
+- une **note sur 10** (fond et forme) ;
+- ce qui était bien (✓) et ce qui manquait ou était faux (✗), d'après tes documents ;
+- en vert, la meilleure réponse à dire ;
+- ce qu'elle a entendu, pour vérifier que le micro t'a bien compris.
+
+**Réessayer** ou **Question suivante** pour enchaîner. La dernière note s'affiche à côté de chaque question, avec ta moyenne en haut de la liste : tu vois tout de suite ce qu'il faut retravailler. Les notes restent dans `_assistant/notes.json`.
+
+### Compte rendu
+
+Après une écoute d'au moins quelques phrases, le bouton **Compte rendu** apparaît à côté d'Écouter. L'app écrit le résumé, les décisions, ce que tu dois faire, ce que les autres doivent faire et les questions restées ouvertes. Le compte rendu et la transcription complète sont enregistrés dans `_assistant/comptes_rendus/` du dossier (ou dans `comptes_rendus/` à côté de l'app sans dossier). Au-delà d'environ 45 minutes, seule la fin de la réunion est résumée.
 
 Un exemple fictif est fourni dans `sujets/Projet Dupont/`.
 
@@ -97,6 +114,7 @@ Ces fichiers sont relus à chaque réponse : tu peux les modifier sans relancer 
 | Réglage | Effet |
 |---|---|
 | Quand répondre | Sur demande, Tout seul ou Après Stop (voir plus haut) |
+| Type de discussion | Général, Entretien d'embauche (réponses en méthode STAR : situation, tâche, action, résultat), Réunion de projet (ma position, la raison, la prochaine étape), Vente ou négociation (objection, bénéfice chiffré, étape suivante), Cours ou présentation |
 | Langue | Français, Néerlandais, Anglais ou détection automatique : langue de l'écoute et de la réponse |
 | Écran | L'écran à capturer, si tu en as plusieurs |
 | Écouter aussi mon micro | Ajoute ta voix à la transcription |
@@ -123,7 +141,7 @@ Ils marchent même quand une autre fenêtre est devant. Pour chaque action, l'ap
 - La transcription, les captures et les réponses restent sur ton PC. L'app ne parle qu'à Ollama, sur `127.0.0.1`.
 - Internet sert seulement à télécharger Ollama, les modèles et Whisper, quand tu les coches.
 - `journal.txt` garde, pour le dépannage, ce qui a été entendu et répondu pendant la dernière session. Il est effacé à chaque lancement.
-- `moi.txt`, `consigne.txt`, `reglages.json`, `journal.txt` et les dossiers `_assistant/` sont dans `.gitignore` : ils ne partent pas si tu publies ta copie.
+- `moi.txt`, `consigne.txt`, `reglages.json`, `journal.txt`, les dossiers `_assistant/` (avec tes notes et tes comptes rendus) et `comptes_rendus/` sont dans `.gitignore` : ils ne partent pas si tu publies ta copie.
 
 ## En cas de souci
 

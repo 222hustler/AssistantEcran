@@ -23,6 +23,7 @@ except ImportError:      # pywebview absent : on lancera l'ancienne fenêtre
 TITRE = "Assistant écran"
 PAGE = os.path.join(app.ICI, "interface", "index.html")
 ETAT_COURT = {"appui": "J'écoute", "auto": "J'écoute · je réponds seul", "arret": "J'enregistre"}
+NOTE = re.compile(r"^\W*NOTE\W*(\d+(?:[.,]\d)?)\s*/\s*10.*\n?", re.I | re.M)
 
 
 def entrainement(chemin):
@@ -41,6 +42,25 @@ def entrainement(chemin):
 
 
 assert entrainement(__file__) == []
+
+
+def lire_notes(dossier):
+    """{question: dernière note sur 10} des entraînements de ce dossier."""
+    try:
+        with open(os.path.join(dossier, moteur.PREPARE, "notes.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def noter(texte):
+    """(note sur 10 ou None, texte sans la ligne NOTE) d'une correction d'entraînement."""
+    m = NOTE.search(texte)
+    return (float(m.group(1).replace(",", ".")), NOTE.sub("", texte, 1).strip()) if m else (None, texte.strip())
+
+
+assert noter("NOTE: 7/10\n• ✓ clair") == (7.0, "• ✓ clair") and noter("**NOTE :** 6,5 / 10") == (6.5, "")
+assert noter("• rien") == (None, "• rien")
 
 
 class Api:
@@ -66,6 +86,7 @@ class Fenetre:
         self.rapide, self.micro, self.penser = r.get("rapide", True), r.get("micro", False), r.get("penser", False)
         self.son = False
         self.langue = r.get("langue", "Français") if r.get("langue") in LANGUES else "Français"
+        moteur.type_discussion = r.get("type") if r.get("type") in moteur.TYPES else "Général"
         try:
             self.ecrans = moteur.liste_ecrans()
         except Exception:
@@ -185,7 +206,10 @@ class Fenetre:
              "reglages": {"langues": list(LANGUES), "langue": self.langue, "ecrans": self.ecrans,
                           "ecran": self.ecran, "modeles": self.modeles, "modele": self.modele,
                           "micro": self.micro, "penser": self.penser, "son": self.son,
+                          "types": list(moteur.TYPES), "type": moteur.type_discussion,
                           "verrou": self.etat not in ("pret", "pas_pret")}}
+        e["exercice"] = self.exercice is not None
+        e["compte_rendu"] = bool(self.transcription) and self.etat == "pret" and not self.doc
         s = int(time.monotonic() - self.debut)
         e["chrono"] = "%d:%02d" % (s // 60, s % 60)
         e["bouton"], e["bouton_inactif"], e["bouton_secondaire"] = {
@@ -205,6 +229,9 @@ class Fenetre:
         if self.message:
             e["message"] = self.message
             return e
+        if self.doc:          # entraînement noté, compte rendu : un texte à lire tel quel
+            e["question"], e["doc"] = self.doc["titre"], self.doc
+            return e
         courante = self._courante()
         if self.choix and not courante.strip():
             e["question"] = self.autres[self.choix - 1][0]
@@ -216,6 +243,7 @@ class Fenetre:
                 texte = "⚠ Commande destructrice : vérifie avant de lancer.\n" + texte
             e["question"], e["texte"] = question, texte
             e["en_cours"] = not self.autres[self.choix - 1][2] if self.choix else self.ecrit
+            e["retour"] = self.etat == "pret" and bool(self.entr) and not e["en_cours"]
             if question is None and not e["en_cours"]:
                 e["message"] = "Rien à répondre pour moi dans ce passage."
             if not self.choix:
@@ -225,7 +253,8 @@ class Fenetre:
             cle = (p, os.path.getmtime(p) if p and os.path.exists(p) else 0)
             if cle != self.cle_entr:
                 self.cle_entr, self.entr = cle, entrainement(p) if cle[1] else []
-            e["entrainement"] = self.entr
+                self.notes = lire_notes(moteur.sujet)
+            e["entrainement"] = [x + [self.notes.get(x[0])] for x in self.entr]
         if not e.get("texte") and not e.get("entrainement"):
             e["vide"] = VIDE[self.mode].replace("La réponse s'affiche ici.\n\n", "")
         return e
@@ -293,6 +322,7 @@ class Fenetre:
         self.reponse, self.ecrit, self.message = "", False, ""
         self.autres, self.choix = [], 0
         self.verif_etat, self.verif = "", ""
+        self.doc = self.exercice = None
 
     def bascule(self):
         if self.etat == "prepare":
@@ -300,7 +330,7 @@ class Fenetre:
             self.statut = "J'arrête après l'étape en cours…"
         elif self.etat == "pret":
             self._vider()
-            self.entendu = ""
+            self.entendu, self.transcription = "", ""
             self.etat = "enregistre"
             self.statut = ETAT_COURT[self.mode]
             if self.mode == "arret":   # on ne lit rien pendant l'enregistrement : petite barre
@@ -318,6 +348,8 @@ class Fenetre:
             self.moteur.annuler(self.session)
             self.session = None
             self.etat, self.statut = "pret", "Annulé"
+            if self.doc and not self.doc["texte"]:
+                self.doc = self.exercice = None
 
     def question(self, ecran=False):
         if self.etat != "enregistre" or not self.session:
@@ -326,6 +358,81 @@ class Fenetre:
             return self.bascule()
         self.moteur.question(self.session, ecran)
         self.statut = "Je lis la question à l'écran…" if ecran else "Je cherche la question…"
+
+    def tapee(self, texte):
+        """Question tapée au clavier : pendant l'écoute, avec le son en contexte ; sinon, avec l'écran."""
+        texte = (texte or "").strip()
+        if not texte:
+            return
+        if self.etat == "enregistre" and self.session and self.session.direct and self.exercice is None:
+            self.moteur.question(self.session, tapee=texte)
+            self.statut = "Je réponds à ta question…"
+        elif self.etat == "pret" and self.modele:
+            self._vider()
+            self.moteur.masque = self._masque()
+            self.etat, self.statut = "reflechit", "Réponse…"
+            self.session = self.moteur.demander(texte, self.modele, self.ecran + 1, self.penser,
+                                                LANGUES.get(self.langue))
+
+    def _exercice(self, i):
+        """S'entraîner : je dis ma réponse à la question i au micro, l'IA la note sur 10."""
+        if self.etat != "pret" or not self.modele or not 0 <= i < len(self.entr):
+            return
+        q, court, long = self.entr[i]
+        self._vider()
+        self.exercice = i
+        self.doc = {"titre": q, "texte": "", "actions": [],
+                    "aide": "Réponds à voix haute, comme en vrai. Appuie sur « J'ai fini » quand c'est fini."}
+        self.etat, self.statut, self.debut, self.alerte = "enregistre", "Je t'écoute", time.monotonic(), ""
+        self.moteur.masque = self._masque()
+        self.session = self.moteur.demarrer(self.modele, self.ecran + 1, True, False, False,
+                                            LANGUES.get(self.langue), entrainement=(q, long or court))
+
+    def _compte_rendu(self):
+        if self.etat != "pret" or not self.transcription or not self.modele:
+            return
+        self._vider()
+        self.doc = {"titre": "Compte rendu", "texte": "", "actions": [], "en_cours": True}
+        self.etat, self.statut = "reflechit", "J'écris le compte rendu…"
+        self.session = self.moteur.compte_rendu(self.transcription, self.modele, LANGUES.get(self.langue))
+
+    def _fin_doc(self, dit):
+        """Fin d'un entraînement (dit = ce que j'ai répondu) ou d'un compte rendu (dit = None)."""
+        d = self.doc
+        d["en_cours"] = False
+        self.session, self.etat = None, "pret"
+        if self.exercice is not None:
+            i = self.exercice
+            note, d["texte"] = noter(d["texte"])
+            d["note"] = None if note is None else ("%g/10" % note).replace(".", ",")
+            d["aide"] = "Ce que j'ai entendu : " + (dit or "(rien)")
+            d["actions"] = [["exercice", i, "Réessayer"]] + (
+                [["exercice", i + 1, "Question suivante"]] if i + 1 < len(self.entr) else []) + [
+                ["fermer", None, "Toutes les questions"]]
+            self.statut = "Note : " + d["note"] if note is not None else "Corrigé"
+            if note is not None and moteur.sujet:
+                self.notes[d["titre"]] = note
+                self._ecrire(os.path.join(moteur.sujet, moteur.PREPARE, "notes.json"),
+                             json.dumps(self.notes, ensure_ascii=False, indent=1))
+            return
+        quand = time.strftime("%Y-%m-%d %Hh%M")
+        dossier = os.path.join(moteur.sujet, moteur.PREPARE) if moteur.sujet else app.ICI
+        chemin = os.path.join(dossier, "comptes_rendus", quand + ".md")
+        ok = self._ecrire(chemin, "# Compte rendu du %s\n\n%s\n\n## Transcription\n\n%s\n"
+                          % (quand, d["texte"].strip(), self.transcription))
+        d["actions"] = ([["ouvrir_fichier", chemin, "Ouvrir le fichier"]] if ok else []) + [["fermer", None, "Fermer"]]
+        self.statut = "Compte rendu enregistré" if ok else "Compte rendu non enregistré"
+
+    @staticmethod
+    def _ecrire(chemin, texte):
+        try:
+            os.makedirs(os.path.dirname(chemin), exist_ok=True)
+            with open(chemin, "w", encoding="utf-8") as f:
+                f.write(texte)
+            return True
+        except OSError:
+            logging.exception("écriture %s", chemin)
+            return False
 
     def _choisir(self, d):
         """‹ › / F7 : passe à une autre question possible (déjà préparée en fond) ou y revient."""
@@ -370,6 +477,16 @@ class Fenetre:
             self.rapide = arg == "court"
         elif nom == "son":
             self.son = bool(arg)
+        elif nom == "tapee":
+            self.tapee(arg)
+        elif nom == "exercice":
+            self._exercice(int(arg))
+        elif nom == "compte_rendu":
+            self._compte_rendu()
+        elif nom == "fermer" and self.etat == "pret":
+            self._vider()              # retour aux questions d'entraînement
+        elif nom == "ouvrir_fichier" and arg and os.path.exists(arg):
+            os.startfile(arg)
         elif nom == "sujet" and self.etat in ("pret", "chargement"):
             self.message = ""
             self._choisir_sujet(arg)
@@ -385,6 +502,8 @@ class Fenetre:
             self.mode = arg
         elif nom == "langue" and arg in LANGUES:
             self.langue = arg
+        elif nom == "type" and arg in moteur.TYPES:
+            moteur.type_discussion = arg
         elif nom == "ecran_choix":
             self.ecran = int(arg)
         elif nom == "micro":
@@ -406,7 +525,8 @@ class Fenetre:
                 with open(REGLAGES, "w", encoding="utf-8") as f:
                     json.dump({"modele": self.modele, "micro": self.micro, "ecran": self.ecran + 1,
                                "penser": self.penser, "mode": self.mode, "langue": self.langue,
-                               "rapide": self.rapide, "sujet": moteur.sujet, "dossiers": self.dossiers}, f)
+                               "rapide": self.rapide, "sujet": moteur.sujet, "dossiers": self.dossiers,
+                               "type": moteur.type_discussion}, f)
             except OSError:
                 logging.exception("réglages")
 
@@ -452,7 +572,15 @@ class Fenetre:
             self.alerte = " (%s)" % d
         elif genre == "capture_finie":
             self._compacter(False)
-            self.etat, self.statut = "reflechit", "Analyse en cours…" + self.alerte
+            self.etat = "reflechit"
+            self.statut = ("Je corrige ta réponse…" if self.exercice is not None else "Analyse en cours…") + self.alerte
+        elif genre == "transcription":
+            self.transcription = d if len(d.split()) >= 30 else ""   # assez pour un compte rendu
+        elif genre == "doc_morceau" and self.doc:
+            self.doc["texte"] += d
+            self.doc["en_cours"], self.doc["aide"] = True, ""
+        elif genre == "doc_fin" and self.doc:
+            self._fin_doc(d)
         elif genre == "entendu":
             self.entendu = d or "(aucune parole entendue)"
         elif genre == "nouvelle":
@@ -493,6 +621,7 @@ class Fenetre:
         elif genre == "erreur":
             self._compacter(False)
             self.message, self.ecrit = d, False
+            self.doc = self.exercice = None
             if session is None and self.etat == "chargement":
                 self.etat, self.statut = "pas_pret", "Problème au chargement"
             else:
@@ -501,7 +630,9 @@ class Fenetre:
 
     autres = ()        # [question, réponse, finie] des autres questions possibles
     choix = 0          # 0 = la question la plus probable, i = autres[i - 1]
-    reponse = message = verif_etat = verif = entendu = lecture = alerte = ""
+    reponse = message = verif_etat = verif = entendu = lecture = alerte = transcription = ""
+    doc = exercice = None      # doc : {titre, texte, aide, note, actions, en_cours} ; exercice : n° de la question
+    notes = {}
     ecrit = compact = False
     part_prep = 0
     cle_entr, entr = None, []
