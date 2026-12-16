@@ -72,6 +72,8 @@ Ensuite, `Lancer.bat` ouvre directement l'app. En cas de souci, regarde `journal
 
 `moi.txt`, `consigne.txt`, `reglages.json` et `journal.txt` restent sur ton PC : ils sont dans `.gitignore`.
 
+`journal.txt` garde, pour le dépannage, ce qui a été entendu et répondu pendant la dernière session. Il reste sur ton PC et il est effacé à chaque lancement.
+
 ## Raccourcis (actifs même quand une autre fenêtre est devant)
 
 L'app prend le premier raccourci libre de chaque liste et l'affiche sur le bouton.
@@ -103,3 +105,7 @@ L'app prend le premier raccourci libre de chaque liste et l'affiche sur le bouto
 - Windows uniquement (capture du son du PC par WASAPI, raccourcis globaux).
 - La qualité dépend du modèle : sur une petite carte, les réponses sont plus courtes et se trompent plus souvent. La vérification aide, mais relis avant de dire.
 - La première réponse après le lancement est plus lente (chargement du modèle en mémoire).
+
+## Licence
+
+MIT : libre d'utiliser, modifier et partager. Voir [LICENSE](LICENSE).
