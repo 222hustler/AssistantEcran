@@ -35,25 +35,7 @@ if errorlevel 1 goto echec
 if errorlevel 1 goto echec
 echo ok> ".venv\installe.txt"
 
-where ollama >nul 2>nul
-if errorlevel 1 goto sansollama
-echo.
-rem modele choisi selon la memoire de la carte graphique (voir carte.py)
-".venv\Scripts\python.exe" carte.py
-for /f "delims=" %%m in ('call ".venv\Scripts\python.exe" carte.py --modele') do set "MODELE=%%m"
-echo.
-echo Modele conseille pour ta carte : %MODELE% (gratuit, quelques Go).
-choice /c ON /m "Le telecharger maintenant (O = oui, N = non)"
-if errorlevel 2 goto lancer
-ollama pull %MODELE%
-goto lancer
-
-:sansollama
-echo.
-echo Ollama est introuvable : installe-le depuis https://ollama.com/download
-echo puis relance ce fichier.
-pause
-exit /b 1
+rem Ollama, le modele et Whisper : la fenetre propose de les installer au premier lancement
 
 :lancer
 rem fenetre HTML (app_web.py) ; sans pywebview elle relance l'ancienne fenetre tkinter (app.py)

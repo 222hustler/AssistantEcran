@@ -11,6 +11,7 @@ import time
 
 import app          # la logique commune (raccourcis, découpage des réponses, réglages) ; règle aussi le DPI
 from app import DANGER, LANGUES, MODES, REGLAGES, SANS_SUJET, VIDE, WINDOWS, decouper, ecouter_raccourci
+import installation
 import moteur
 import preparer
 
@@ -96,7 +97,7 @@ class Fenetre:
                 ctypes.windll.dwmapi.DwmSetWindowAttribute(self.hwnd, 20, ctypes.byref(ctypes.c_int(1)), 4)
             threading.Thread(target=ecouter_raccourci, args=(self.file,), daemon=True).start()
         self._choisir_sujet(self.reglages_lus.get("sujet"))
-        self.moteur.charger(self.reglages_lus.get("modele"))
+        self._verifier_installation()
         while not self.fini:
             try:
                 while True:
@@ -130,6 +131,44 @@ class Fenetre:
         ctypes.windll.user32.GetWindowRect(self.hwnd, ctypes.byref(r))
         return (r.left, r.top, r.right - r.left, r.bottom - r.top)
 
+    # ---------------------------------------------------------- Installation
+    def _verifier_installation(self, forcer=False):
+        """Au premier lancement (ou depuis les réglages) : la liste à cocher. Sinon on charge l'IA."""
+        try:
+            moteur.demarrer_ollama()
+            vision = moteur.modeles_vision()
+        except Exception:
+            vision = []
+        if forcer or installation.il_manque(vision):
+            texte, liste = installation.elements(vision)
+            self.install = {"carte": texte, "elements": liste, "en_cours": False, "fini": False}
+            self.install_reglages = forcer
+        else:
+            self.moteur.charger(self.reglages_lus.get("modele"))
+
+    def _installer(self):
+        self.install["en_cours"] = True
+        self.annule_inst = annule = threading.Event()
+        signaler = lambda *e: self.file.put(("inst", e, None))
+
+        def f():
+            try:
+                installation.installer(self.install["elements"], signaler, annule)
+            finally:
+                self.file.put(("inst_fin", None, None))
+        threading.Thread(target=f, daemon=True).start()
+
+    def _fermer_installation(self):
+        self.install = None
+        if self.install_reglages:      # l'IA tourne déjà : juste rafraîchir la liste des modèles
+            try:
+                self.modeles = moteur.modeles_vision()
+            except Exception:
+                logging.exception("modèles")
+        else:
+            self.statut = "Chargement…"
+            self.moteur.charger(self.reglages_lus.get("modele"))
+
     # ------------------------------------------------------------ État affiché
     def _courante(self):
         return self.autres[self.choix - 1][1] if self.choix else self.reponse
@@ -141,7 +180,7 @@ class Fenetre:
              "menu_actif": self.etat in ("pret", "chargement"),
              "etat": self.etat, "statut": self.statut, "mode": self.mode,
              "longueur": "court" if self.rapide else "long", "touches": self.touches,
-             "compact": self.compact,
+             "compact": self.compact, "install": self.install,
              "entendu": (self.entendu or "(rien entendu pour l'instant)") if self.son else None,
              "reglages": {"langues": list(LANGUES), "langue": self.langue, "ecrans": self.ecrans,
                           "ecran": self.ecran, "modeles": self.modeles, "modele": self.modele,
@@ -306,6 +345,19 @@ class Fenetre:
 
     def _ui(self, nom, arg):
         libre = self.etat in ("pret", "pas_pret")
+        if nom.startswith("inst_"):
+            i = self.install
+            if nom == "inst_ouvrir" and not i and libre:
+                self._verifier_installation(forcer=True)
+            elif i and nom == "inst_cocher" and not i["en_cours"]:
+                for e in i["elements"]:
+                    if e["id"] == arg[0] and not e.get("obligatoire"):
+                        e["coche"] = bool(arg[1])
+            elif i and nom == "inst_lancer" and not i["en_cours"]:
+                self._installer()
+            elif i and nom == "inst_fermer" and not i["en_cours"]:
+                self._fermer_installation()
+            return
         if nom == "bascule":
             self.bascule()
         elif nom == "question":
@@ -345,6 +397,8 @@ class Fenetre:
 
     def quitter(self):
         self.fini = True
+        if self.annule_inst:
+            self.annule_inst.set()
         if self.session:
             self.moteur.annuler(self.session)
         if self.modele:
@@ -362,6 +416,16 @@ class Fenetre:
             return self._ui(*d)
         if genre == "prep":
             return self._fin_preparation(d, session)
+        if genre == "inst" and self.install:
+            for e in self.install["elements"]:
+                if e["id"] == d[0]:
+                    e["progression"], e["etat"], e["message"] = d[1], d[2], d[3]
+            return
+        if genre == "inst_fin" and self.install:
+            self.install["en_cours"] = False
+            el = self.install["elements"]
+            self.install["fini"] = not any(e["coche"] and e["etat"] != "installe" for e in el)
+            return
         if session is not None and session is not self.session:
             return               # reste d'un enregistrement annulé
         if genre == "statut":
@@ -441,6 +505,7 @@ class Fenetre:
     ecrit = compact = False
     part_prep = 0
     cle_entr, entr = None, []
+    install, install_reglages, annule_inst = None, False, None
 
 
 if __name__ == "__main__":

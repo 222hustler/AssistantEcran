@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw
 # ---------------------------------------------------------------- Réglages
 OLLAMA = "http://127.0.0.1:11434"
 import carte
+import installation
 MODELE_CONSEILLE, WHISPER_GPU, _ = carte.profil()   # selon la mémoire de la carte graphique (carte.py)
 PREFERENCES = ("qwen3.5", "gemma4", "qwen3-vl", "qwen2.5vl", "gemma3")
 WHISPER_CPU = "small"            # secours si la carte graphique n'est pas utilisable
@@ -93,7 +94,7 @@ def ollama_pret():
 def demarrer_ollama():
     if ollama_pret():
         return
-    exe = shutil.which("ollama")
+    exe = installation.ollama_exe()
     if not exe:
         raise Erreur("Ollama est introuvable. Installe-le depuis ollama.com, puis relance.")
     subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -413,7 +414,7 @@ assert "lab6" in mots("Labo 6 ?") and mots("wachtwoorden") == mots("wachtwoord")
 def charger_whisper():
     """Whisper sur la carte graphique si possible, sinon sur le processeur."""
     from faster_whisper import WhisperModel
-    exe = shutil.which("ollama")
+    exe = installation.ollama_exe()
     if exe:   # Ollama livre les DLL CUDA (cublas) qui manquent à faster-whisper
         cuda = os.path.join(os.path.dirname(exe), "lib", "ollama", "cuda_v12")
         if os.path.isdir(cuda):

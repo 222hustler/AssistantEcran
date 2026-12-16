@@ -133,6 +133,24 @@
   .interrupteur[aria-checked="true"] { background: var(--vert); }
   .interrupteur[aria-checked="true"]::after { transform: translateX(16px); }
   .interrupteur[disabled] { opacity: 0.5; cursor: default; }
+  /* ----- installation (premier lancement) ----- */
+  .installation { position: fixed; inset: 0; z-index: 15; background: var(--fond); padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .installation h1 { font-size: 17px; font-weight: 600; margin: 2px 4px 0; }
+  .installation .aide { margin: 0 4px; line-height: 1.45; }
+  .inst-liste { flex: 1; min-height: 0; overflow: auto; border-radius: 12px; background: var(--carte); border: 1px solid var(--trait); padding: 0 12px; }
+  .inst { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: start; padding: 10px 0; }
+  .inst + .inst { border-top: 1px solid var(--trait); }
+  .inst input { margin: 3px 0 0; width: 17px; height: 17px; accent-color: var(--accent-haut); cursor: pointer; }
+  .inst input:disabled { cursor: default; }
+  .inst .nom { font-weight: 600; font-size: 13.5px; }
+  .inst .badge { margin-left: 6px; padding: 1px 6px; border-radius: 5px; font-size: 11px; font-weight: 600; background: oklch(0.68 0.14 255 / 0.18); color: var(--puce); }
+  .inst .taille { color: var(--doux); font-size: 12px; font-variant-numeric: tabular-nums; padding-top: 2px; }
+  .inst .detail { grid-column: 2 / 4; color: var(--doux); font-size: 12px; }
+  .inst .detail .attention { color: var(--orange); }
+  .inst .fait { color: var(--vert); } .inst .rate { color: var(--rouge); }
+  .inst .jauge { grid-column: 2 / 4; margin: 6px 0 0; }
+  .inst-bas { display: flex; gap: 6px; }
+  .inst-bas .principal { flex: 1; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; } }
 </style>
 </head>
@@ -193,6 +211,18 @@
     <div class="ligne"><label for="modele">Modèle</label><select id="modele"></select></div>
     <div class="ligne"><div>Réfléchir avant de répondre<div class="aide">Plus juste, mais plus lent.</div></div><button class="interrupteur" role="switch" data-cle="penser" aria-checked="false" aria-label="Réfléchir avant de répondre"></button></div>
     <div class="ligne"><span>Afficher ce qui a été entendu</span><button class="interrupteur" role="switch" data-cle="son" aria-checked="false" aria-label="Afficher ce qui a été entendu"></button></div>
+    <div class="ligne"><span>Installer d'autres modèles</span><button class="bouton" id="inst-ouvrir" style="height:30px">Ouvrir</button></div>
+  </div>
+</section>
+
+<section class="installation" id="installation" aria-label="Installation" hidden>
+  <h1>Installer ce qu'il faut</h1>
+  <p class="aide" id="inst-carte"></p>
+  <div class="inst-liste" id="inst-liste"></div>
+  <p class="aide" id="inst-note"></p>
+  <div class="inst-bas">
+    <button class="bouton" id="inst-passer">Plus tard</button>
+    <button class="bouton principal" id="inst-lancer">Installer</button>
   </div>
 </section>
 
@@ -332,6 +362,7 @@ function afficher(e) {
       s.disabled = s.dataset.cle !== "son" && !libre;
     });
   }
+  installation(e.install);
   if (e.ouvrir_reglages != null) $("feuille").classList.toggle("on", e.ouvrir_reglages);   // démo seulement
 }
 
@@ -347,6 +378,34 @@ function menu() {
   m.innerHTML = h;
   m.hidden = false;
 }
+
+function installation(i) {
+  $("installation").hidden = !i;
+  if (!i) return;
+  $("inst-carte").textContent = i.carte + ". Coche ce que tu veux : tout reste sur ton PC et c'est gratuit.";
+  const coches = i.elements.filter((x) => x.coche && x.etat !== "installe");
+  const go = coches.reduce((s, x) => s + parseFloat(x.taille), 0);
+  $("inst-liste").innerHTML = i.elements.map((x) => {
+    const etat = x.etat === "installe" ? '<span class="fait">✓ Installé</span>' : x.etat === "erreur" ? `<span class="rate">Échec : ${echapper(x.message)}</span>`
+      : x.etat === "encours" ? (x.progression == null ? "En cours…" : `${Math.round(x.progression * 100)} %`) : echapper(x.detail);
+    const attention = x.avertissement && x.etat !== "installe" ? ` · <span class="attention">${echapper(x.avertissement)}</span>` : "";
+    const verrou = i.en_cours || x.etat === "installe" || x.obligatoire;
+    return `<label class="inst"><input type="checkbox" data-inst="${echapper(x.id)}" ${x.coche || x.etat === "installe" ? "checked" : ""} ${verrou ? "disabled" : ""}>
+      <span class="nom">${echapper(x.nom)}${x.conseille ? '<span class="badge">conseillé</span>' : ""}</span><span class="taille">${echapper(x.taille)}</span>
+      <span class="detail">${etat}${attention}</span>
+      ${x.etat === "encours" ? `<span class="jauge"><i style="width:${Math.round((x.progression || 0) * 100)}%"></i></span>` : ""}</label>`;
+  }).join("");
+  const rien = !i.elements.some((x) => x.etat === "installe" && x.id !== "ollama" && !x.id.startsWith("whisper"));
+  $("inst-note").textContent = i.en_cours ? "Tu peux laisser la fenêtre ouverte, ça peut prendre quelques minutes." : i.fini ? "C'est prêt." : rien && !coches.some((x) => !x.obligatoire) ? "Coche au moins un modèle : c'est lui qui écrit les réponses." : "";
+  $("inst-lancer").textContent = i.en_cours ? "Installation…" : i.fini ? "Commencer" : coches.length ? `Installer (${go.toFixed(1).replace(".", ",")} Go)` : "Commencer";
+  $("inst-lancer").disabled = i.en_cours || (!i.fini && rien && !coches.some((x) => !x.obligatoire));
+  $("inst-passer").hidden = i.en_cours || i.fini;
+}
+
+document.addEventListener("change", (ev) => {
+  const c = ev.target.closest("[data-inst]");
+  if (c) agir("inst_cocher", [c.dataset.inst, c.checked]);
+});
 
 document.addEventListener("click", (ev) => {
   const t = ev.target;
@@ -371,6 +430,9 @@ document.addEventListener("click", (ev) => {
   else if (t.closest("[data-autre]")) agir("autre", +t.closest("[data-autre]").dataset.autre);
   else if (t.closest("#longueur button")) agir("longueur", t.closest("button").dataset.v);
   else if (t.closest("#mode button")) agir("mode", t.closest("button").dataset.v);
+  else if (t.closest("#inst-lancer")) agir(etat.install.fini || !etat.install.elements.some((x) => x.coche && x.etat !== "installe") ? "inst_fermer" : "inst_lancer");
+  else if (t.closest("#inst-passer")) agir("inst_fermer");
+  else if (t.closest("#inst-ouvrir")) { $("feuille").classList.remove("on"); agir("inst_ouvrir"); }
   else if (t.closest(".interrupteur")) { const s = t.closest(".interrupteur"); agir(s.dataset.cle, s.getAttribute("aria-checked") !== "true"); }
 });
 $("langue").addEventListener("change", (ev) => agir("langue", etat.reglages.langues[+ev.target.value]));
@@ -381,7 +443,7 @@ document.addEventListener("keydown", (ev) => {
 });
 
 // ---------------- Démo : ouvrir le fichier directement dans un navigateur ----------------
-if (location.protocol === "file:") {
+if (!location.protocol.startsWith("http")) {   // pywebview sert la page en http : ailleurs, démo
   const ENTR = [["Quel est le budget global ?", "• 420 000 € HTVA, honoraires non compris\n• Réserve imprévus : 8 %", ""],
     ["Qu'a-t-on décidé pour le sol du salon ?", "• Parquet chêne massif à la place du carrelage\n• Surcoût accepté : 6 200 € HTVA", ""],
     ["L'escalier est-il choisi ?", "• Pas encore : acier ou bois, avant le 18 décembre", ""]];
@@ -396,6 +458,12 @@ if (location.protocol === "file:") {
     faux: { ...ecoute, verif_etat: "faux", verif: "⚠ Fout\n❌ 420 000 € inclusief btw\n🗣 « Correctie: het is 420 000 euro exclusief btw. »\n✔ Het budget is 420 000 euro exclusief btw." },
     lecture: { ...base, bouton: "Arrêter la lecture", bouton_secondaire: true, progression: 0.42, lecture: "Fiche 3 sur 7 : plans/plan_rez.pdf", statut: "Lecture du dossier · 42 %" },
     compact: { ...ecoute, mode: "arret", compact: true },
+    install: { ...base, install: { carte: "NVIDIA GeForce RTX 3060 Ti · 8 Go", en_cours: false, fini: false, elements: [
+      { id: "ollama", nom: "Ollama", detail: "fait tourner l'IA sur ton PC (gratuit)", taille: "1 Go", coche: true, obligatoire: true, etat: "" },
+      { id: "qwen3.5:9b", nom: "qwen3.5:9b", detail: "le plus juste, lit très bien l'écran", taille: "6.6 Go", coche: false, avertissement: "trop gros pour ta carte, sera lent", etat: "" },
+      { id: "qwen3.5:4b", nom: "qwen3.5:4b", detail: "bon compromis pour 6 à 8 Go", taille: "3.3 Go", coche: true, conseille: true, etat: "encours", progression: 0.37 },
+      { id: "qwen3.5:2b", nom: "qwen3.5:2b", detail: "léger", taille: "2.7 Go", coche: false, etat: "installe" },
+      { id: "whisper:large-v3-turbo", nom: "Reconnaissance vocale", detail: "Whisper large-v3-turbo, transforme le son en texte", taille: "1.6 Go", coche: true, obligatoire: true, etat: "" }] } },
   };
   addEventListener("load", () => afficher(DEMO[location.hash.slice(1)] || base));
 }

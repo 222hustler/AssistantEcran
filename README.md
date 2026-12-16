@@ -37,7 +37,7 @@ Trois façons de répondre (dans les réglages) :
 
 - Windows 10 ou 11 (Edge WebView2, déjà présent dans Windows à jour).
 - [Python 3.9+](https://www.python.org/downloads/) avec tkinter (coché par défaut dans l'installateur).
-- [Ollama](https://ollama.com/download).
+- [Ollama](https://ollama.com/download) : l'app l'installe pour toi au premier lancement (avec winget), sinon installe-le à la main.
 - Une carte graphique NVIDIA conseillée. Sans elle, ça marche, mais lentement.
 
 ### Modèles selon ta carte graphique
@@ -56,10 +56,12 @@ Tu peux choisir un autre modèle dans les réglages : la liste montre tous les m
 
 ## Installation
 
-1. Installe Python et Ollama.
-2. Télécharge ce dépôt (bouton **Code → Download ZIP**, ou `git clone`).
-3. Double-clique sur **`Lancer.bat`**. La première fois, il crée un environnement Python, installe ce qu'il faut (quelques minutes), affiche ta carte et propose de télécharger le modèle conseillé.
-4. Au premier lancement, Whisper se télécharge tout seul (de 500 Mo à 3 Go selon le profil).
+1. Installe [Python 3.9+](https://www.python.org/downloads/) (coche « Add python.exe to PATH »).
+2. Télécharge ce dépôt (bouton **Code → Download ZIP**, puis décompresse, ou `git clone`).
+3. Double-clique sur **`Lancer.bat`**. La première fois, il prépare Python (quelques minutes), puis ouvre l'app.
+4. Au premier lancement, l'app affiche **Installer ce qu'il faut** : ta carte graphique, et une liste à cocher avec Ollama (s'il manque), les modèles qui lisent l'écran (celui qui va avec ta carte est coché et marqué « conseillé », ceux trop gros sont signalés) et la reconnaissance vocale. Tu coches, tu cliques **Installer**, tu suis la progression, puis **Commencer**.
+
+Plus tard, pour ajouter un modèle : **Réglages → Installer d'autres modèles**.
 
 Ensuite, `Lancer.bat` ouvre directement l'app. En cas de souci, regarde `journal.txt`. Supprime le dossier `.venv` pour tout réinstaller.
 
@@ -97,6 +99,7 @@ L'app prend le premier raccourci libre de chaque liste et l'affiche sur le bouto
 | `moteur.py` | Capture du son et de l'écran, Whisper, appels à Ollama, recherche dans les fiches |
 | `preparer.py` | Lecture d'un dossier : résumé, fiches en 3 langues, vocabulaire, questions d'entraînement |
 | `carte.py` | Choix des modèles selon la carte graphique |
+| `installation.py` | Écran du premier lancement : installe Ollama, les modèles cochés et Whisper |
 | `consigne.exemple.txt`, `moi.exemple.txt` | Règles de réponse et fiche « qui je suis », à copier et adapter |
 | `A_LIRE_POUR_CLAUDE.md` | Notes techniques détaillées (pour toi ou pour une IA de code) |
 
