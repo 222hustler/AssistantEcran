@@ -1,84 +1,104 @@
-# Assistant écran : note pour Claude (ou toute IA de code)
+# Assistant écran : notes techniques (pour Claude ou toute IA de code)
 
-On t'a envoyé ce dossier pour l'installer et l'adapter à une nouvelle personne. Lis cette note en entier avant de toucher au code.
+Lis cette note en entier avant de toucher au code. Le fonctionnement côté utilisateur est dans `README.md`.
 
 ## Ce que fait l'app
-Application Windows en Python (fenêtre HTML via pywebview, ancienne fenêtre tkinter en secours), 100 % locale et gratuite (pas d'API en ligne). C'est un assistant en direct pour réunions et entretiens :
-- elle capte le son du PC (WASAPI loopback, et le micro en option) et le transcrit avec faster-whisper ;
-- elle capture l'écran (mss) ;
-- un modèle de vision local via Ollama (`qwen3.5:9b`) écrit la réponse que l'utilisateur dit à voix haute, à la première personne.
+Application Windows en Python, 100 % locale et gratuite, sans API en ligne. C'est un assistant en direct pour réunions et entretiens :
+- elle capte le son du PC (WASAPI loopback, avec PyAudioWPatch) et le micro en option, puis transcrit avec faster-whisper ;
+- elle capture l'écran avec mss, en grisant sa propre fenêtre (`moteur.masque`) ;
+- un modèle local de vision, via Ollama, écrit la réponse que l'utilisateur dit à voix haute, à la première personne.
 
-## Matériel et logiciels
-- Windows 10/11.
-- Carte NVIDIA conseillée, 8 Go de VRAM minimum, idéalement 12 (développé sur une RTX 3080 Ti 12 Go, 32 Go de RAM). Sans GPU, Whisper passe sur le CPU (modèle `small`) et tout devient lent.
-- Python 3.9+ avec tkinter. La fenêtre HTML utilise Edge WebView2, déjà présent dans Windows 10/11 à jour.
-- Ollama (https://ollama.com/download) et le modèle conseillé par `carte.py`. Demande à l'utilisateur avant de télécharger un modèle.
-- Whisper (téléchargé automatiquement au premier lancement) et le modèle Ollama sont choisis par `carte.py` selon la mémoire vidéo : 12 Go → `qwen3.5:9b` + `large-v3`, 10 Go → + `large-v3-turbo`, 8 Go → `qwen3.5:4b` + turbo, 6 Go → `qwen3.5:4b` + `small`, moins → `qwen3.5:2b`.
+La fenêtre est une page HTML affichée par pywebview (Edge WebView2). L'ancienne fenêtre tkinter (`app.py`) reste en secours.
+
+## Architecture
+- `app_web.py` (classe `Fenetre`) : toute la logique de l'interface. Une seule boucle, dans le thread lancé par `webview.start`, traite une file d'événements toutes les 40 ms. Ces événements viennent du moteur, des raccourcis, de la page et de la lecture du dossier. Ensuite `_etat_page()` construit un dict, envoyé à la page avec `run_js("afficher(...)")`, seulement s'il a changé.
+- `interface/index.html` : `afficher(e)` dessine tout à partir de ce dict. Les clics appellent `pywebview.api.agir(nom, arg)` (classe `Api`), qui met `("ui", (nom, arg))` dans la file. La page ne garde aucun état métier, sauf l'ouverture des réglages et du menu.
+  - `mettreEnForme(texte, verif)` transforme la réponse en HTML (puces, blocs de code avec Copier, ⚠).
+  - Pendant la vérification, `fautes()` lit les lignes ❌ / 🗣 du verdict, et `pointFautif()` retrouve la puce fausse grâce aux mots en commun. Cette puce est barrée, et la correction s'affiche en vert juste en dessous. Si aucune puce ne correspond, la correction va en tête.
+  - Hors de pywebview, par exemple quand on ouvre le fichier dans un navigateur, la page montre des démos : `DEMO.pret`, `faux`, `ok`, `lecture`, `compact`, `install`.
+- `moteur.py` (classe `Moteur`) : capture, Whisper, appels à Ollama, recherche des fiches, vérification. Il émet des événements : `statut`, `modeles`, `pret`, `nouvelle`, `morceau`, `fin_tour`, `autres`, `autre_morceau`, `autre_fin`, `nouvelle2`, `fin2`, `coupe`, `fini`, `fini_direct`, `erreur`, `entendu`, `alerte`, `capture_finie`.
+- `preparer.py` : lit le dossier choisi et écrit dans `<dossier>/_assistant/`. Le fichier `_assistant/sources.json` garde l'empreinte des documents (date et taille), et `a_jour()` s'en sert pour savoir s'il faut relire.
+- `carte.py` : `profil()` donne (modèle Ollama, Whisper, description) selon la mémoire vidéo lue par `nvidia-smi`. `moteur.MODELE_CONSEILLE` et `moteur.WHISPER_GPU` en viennent.
+- `installation.py` : l'écran du premier lancement. `il_manque()` regarde s'il manque Ollama, un modèle de vision ou Whisper. `elements()` construit la liste à cocher, et `installer()` fait le travail : winget pour Ollama, `/api/pull` en flux pour les modèles, `download_model` pour Whisper, dont la progression est mesurée en regardant grossir le cache. `ollama_exe()` trouve Ollama même juste après son installation, quand le PATH de l'app n'est pas encore à jour.
+- `app.py` : l'ancienne fenêtre tkinter. `app_web.py` lui reprend les raccourcis, `decouper()` et les constantes.
+
+## Matériel et modèles
+- Windows 10/11, Python 3.9+ avec tkinter, Ollama.
+- `carte.py` choisit selon la mémoire vidéo :
+
+  | Mémoire vidéo | Modèle | Whisper |
+  |---|---|---|
+  | 12 Go | `qwen3.5:9b` | `large-v3` |
+  | 10 Go | `qwen3.5:9b` | `large-v3-turbo` |
+  | 8 Go | `qwen3.5:4b` | `large-v3-turbo` |
+  | 6 Go | `qwen3.5:4b` | `small` |
+  | moins | `qwen3.5:2b` | `small` |
+
+  Le profil 12 Go a été mesuré sur une RTX 3080 Ti. Les autres sont estimés d'après la taille des modèles.
+- Whisper tourne d'abord sur la carte (`int8_float16`), sinon `small` sur le processeur. Les DLL CUDA sont prises dans le dossier d'Ollama.
+- Demande toujours à l'utilisateur avant de télécharger un modèle, et vérifie que le tag existe sur ollama.com.
 
 ## Installation
-1. Double-clic sur `Lancer.bat`. Au premier lancement, il crée `.venv`, installe `requirements.txt` et propose `ollama pull qwen3.5:9b`.
-2. Ensuite, `Lancer.bat` démarre directement l'app (`pythonw app_web.py`).
-3. Si l'installation échoue, lis le message affiché. Le fichier `.venv\installe.txt` marque une installation réussie : supprime `.venv` pour tout refaire.
+1. `Lancer.bat` crée `.venv`, installe `requirements.txt` et vérifie les imports. Il écrit `.venv\installe.txt` quand tout a réussi : supprime `.venv` pour tout refaire.
+2. Ensuite il lance `pythonw app_web.py`. Sans pywebview, celui-ci retombe sur `app.py`.
+3. Au démarrage, `Fenetre._verifier_installation()` affiche l'écran d'installation s'il manque quelque chose, sinon charge le modèle. Cet écran s'ouvre aussi depuis Réglages → Installer d'autres modèles.
 
-## Utilisation
-- Raccourcis globaux : l'app prend le premier libre de chaque liste et l'affiche sur le bouton.
-  - **▶ Écouter / ■ Stop** : Ctrl+Alt+R, sinon Ctrl+Alt+Q, sinon F9.
-  - **❓ Question** : F8, sinon Ctrl+Alt+E.
-  - **Autre question possible** : F7, sinon Ctrl+Alt+D (passe à la suivante, puis revient à la première).
-  - **Question écran** : F6, sinon Ctrl+Alt+S. La question est écrite à l'écran (chat Teams, message, document) : il la lit sur la capture actuelle et garde le son comme contexte. F8 le fait aussi tout seul quand rien de neuf n'a été dit depuis la dernière réponse.
-  - **Rapide / Complet** : Ctrl+Alt+W, sinon F10.
-- Trois modes de réponse :
-  - **Quand j'appuie** (conseillé) : l'app écoute en continu et ne répond qu'à l'appui sur Question. Elle cherche alors la question dans les ~40 dernières secondes de son et sur 3 captures d'écran (sous-titres, documents partagés). La réponse reste affichée jusqu'à l'appui suivant.
-  - **Tout seul** : l'app répond dès que l'interlocuteur a fini sa phrase.
-  - **Après Stop** : enregistrement, puis une seule réponse.
-- Réponse : des points rapides (**Court**) ou la réponse complète (**Détaillé**).
-- Vérification (seulement après Question), affichée dans la réponse : l'IA contrôle chaque affirmation (en caché), jusqu'à 3 fois, et ne signale une faute que si la majorité en trouve une (environ 5 s). En haut de la carte : « ✓ Vérifié » ou « ✕ Erreur corrigée en vert ». Le point faux est barré et grisé ; juste en dessous, en vert, la phrase 🗣 toute prête à dire pour se rattraper. La page retrouve le point faux d'après les mots en commun avec la ligne ❌ du verdict ; sinon la correction va en tête.
-- Boutons **‹ 1/3 ›** (seulement après Question) : la transcription peut être fausse, alors l'IA propose 2 autres questions qu'on a pu poser (mots qui sonnent pareil) et prépare leurs réponses en fond. On passe de l'une à l'autre et on peut revenir. Ordre en fond : liste des autres questions (~0,6 s), réponse n°2, vérification, réponse n°3.
-- Langue de réponse : Français, Néerlandais, Anglais ou détection auto.
+## Utilisation (rappel)
+- Raccourcis globaux (`RegisterHotKey`) : pour chaque action, le premier libre de la liste.
+  - Écouter/Stop : Ctrl+Alt+R, Ctrl+Alt+Q, F9.
+  - Question : F8, Ctrl+Alt+E.
+  - Écran : F6, Ctrl+Alt+S.
+  - Autre question : F7, Ctrl+Alt+D.
+  - Court/Détaillé : Ctrl+Alt+W, F10.
+- Modes : **Sur demande** (`appui`), **Tout seul** (`auto`) et **Après Stop** (`arret`). Pendant l'enregistrement, Après Stop réduit la fenêtre à une barre.
+- La vérification (`VOTES = 3`, à la majorité) et les autres questions possibles (`N_AUTRES = 2`) ne tournent qu'après un appui sur Question. Il n'y a pas d'autres questions pour une question lue à l'écran.
+- Pour trouver la question, la Question regarde `FENETRE = 40` secondes de son et `IMAGES_MAX = 3` captures.
 
-## Fichiers
-| Fichier | Rôle |
-|---|---|
-| `app_web.py` | Fenêtre principale : toute la logique d'affichage en Python, envoie un seul état (dict JSON) à `afficher()` de la page |
-| `interface/index.html` | La page (HTML/CSS/JS, rien en ligne). Ouverte directement dans un navigateur, elle montre des états de démo (`#pret`, `#faux`, `#lecture`, `#compact`) |
-| `app.py` | Ancienne fenêtre tkinter, gardée en secours ; `app_web.py` y reprend les raccourcis et le découpage des réponses |
-| `moteur.py` | Capture écran et son, Whisper, appels Ollama, mode direct, fiches |
-| `preparer.py` | Lit tout le dossier choisi (sous-dossiers compris) et écrit les fiches, le résumé, le vocabulaire et l'entraînement dans `<dossier>/_assistant/` |
-| `consigne.txt` | Prompt système commun à tous les sujets : rôle, format de réponse, règles, exemples |
-| `moi.txt` | « QUI JE SUIS » : faits sur l'utilisateur, pour les questions d'entretien sur lui |
-| `sujets/<nom>/` | Exemples de sujets livrés. Un sujet peut être **n'importe quel dossier**, choisi en cliquant sur le titre en haut de la fenêtre |
-| `Lancer.bat`, `requirements.txt` | Installation et lancement |
-| `journal.txt`, `reglages.json` | Recréés automatiquement (journal des tours, derniers réglages) |
+## Fichiers personnels (jamais dans le dépôt, voir `.gitignore`)
+1. **`moi.txt`** : copie `moi.exemple.txt` et remplis-le avec les vrais faits de la personne. Ce qui n'y est pas, l'IA le met entre [crochets]. S'il manque, l'app marche quand même, avec des crochets partout.
+2. **`consigne.txt`** : facultatif. `moteur.CONSIGNE` prend `consigne.txt` s'il existe, sinon `consigne.exemple.txt`. L'exemple 3 présente une personne fictive (Camille Martin) : à remplacer par la vraie personne dans sa copie.
+3. `reglages.json` et `journal.txt` sont recréés tout seuls. Le journal contient la transcription et les réponses de la dernière session.
 
-## À adapter pour la personne (important)
-Les fichiers personnels ne sont pas dans le dépôt (voir `.gitignore`) :
-1. **`moi.txt`** : copie `moi.exemple.txt` en `moi.txt` et remplis-le avec ses vrais faits (formation, expériences, objectifs, forces et faiblesses). Ce qui n'y est pas, l'IA le met entre [crochets] pour que l'utilisateur complète.
-2. **`consigne.txt`** : facultatif. Sans lui, l'app utilise `consigne.exemple.txt`. Pour l'adapter (profil visé, exemples), copie-le en `consigne.txt` : l'exemple 3 présente une personne fictive (Camille Martin), à remplacer par la vraie personne.
-3. Modèles : `carte.py` choisit le modèle Ollama et Whisper selon la mémoire de la carte graphique (`python carte.py` pour voir le profil).
-4. Pour chaque nouvelle discussion : un dossier avec tous les documents (et une note « mon rôle… » si besoin), puis titre de la fenêtre → « Choisir un dossier… ». L'app le lit toute seule, et le relit quand un fichier est ajouté, changé ou enlevé (`preparer.a_jour`).
-
-Fichiers d'un sujet : facultatifs à la racine du dossier et écrits à la main, `sujet.txt` (règles et connaissances, dans le prompt système), `contexte.txt` (mon rôle et le but), `fiches.md` et `mots_cles.txt`. Écrits par la lecture du dossier dans `<dossier>/_assistant/`, jamais à éditer car refaits à chaque lecture : `resume.txt` (dans le prompt système), `fiches_documents.md` (fiches en 3 langues retrouvées pendant la discussion), `termes_documents.txt` et `entrainement.md`. Préparer ne touche jamais aux fichiers écrits à la main.
-5. `mots_cles.txt` / `termes_documents.txt` : le vocabulaire donné à Whisper pour qu'il écrive bien les termes du sujet. Utilisé seulement en français et en anglais : sur une vraie voix flamande via Teams, il faisait inventer du texte à Whisper (« kubectl google google… »), alors qu'on comprenait autant sans.
+## Un sujet = un dossier
+- `moteur.sujet` contient le chemin absolu du dossier, ou None pour « Aucun sujet ». Un nom seul (par exemple `"Projet Dupont"`) est cherché dans `sujets/`, et les bancs de test s'en servent.
+- Fichiers facultatifs à la racine, écrits à la main (`A_LA_MAIN`) :
+  - `sujet.txt` : règles et connaissances, ajoutées au prompt système ;
+  - `contexte.txt` : mon rôle et le but ;
+  - `fiches.md` : des fiches ;
+  - `mots_cles.txt` : le vocabulaire.
+- Tout le reste du dossier, sous-dossiers compris, compte comme documents : `.pdf .docx .txt .md .csv .png .jpg`, 300 au plus. Les dossiers cachés et `_assistant` sont ignorés.
+- La lecture écrit dans `_assistant/` (à ne jamais éditer, tout est refait à chaque lecture) :
+  - `resume.txt`, avec le rôle déduit des documents, ajouté au prompt système ;
+  - `fiches_documents.md` : les fiches, avec mots-clés et questions en FR/NL/EN ;
+  - `termes_documents.txt` ;
+  - `entrainement.md` : 15 questions avec leurs réponses ;
+  - `sources.json`.
+- La recherche des fiches (`fiches_pour`) se fait par mots-clés, avec une pondération idf ; les titres et les lignes de mots-clés comptent double. Le seuil est `min(4.5, 1.5 * log(nombre de fiches))`, pour que les petits dossiers marchent aussi.
+- Le vocabulaire (`mots_cles.txt` + `termes_documents.txt`) est donné à Whisper comme hotwords, coupé à 650 caractères, **seulement en français et en anglais**. Sur une vraie voix flamande via Teams, il faisait inventer du texte à Whisper.
 
 Format d'une fiche dans `fiches.md` (le séparateur est `\n## `) :
 ```
-## Titre de l'exercice
-BRON: MIJN WERK            (ou ANDERE STUDENT / OPGAVE / THEORIE)
+## Titre
+BRON: MIJN WERK            (facultatif : ou ANDERE STUDENT / OPGAVE / THEORIE)
 Mots-clés : mots en plusieurs langues pour la recherche
-Code, résultats réels, faiblesses honnêtes…
+Faits, chiffres, code, résultats…
 ```
-`BRON: MIJN WERK` = le travail de l'utilisateur. `ANDERE STUDENT` = le travail de quelqu'un d'autre : l'IA ne doit jamais le présenter comme le sien (règle dans `consigne.txt`). `THEORIE` = savoir général (DevOps, REST, YANG, Ansible, Git, réseau) tiré du guide de révision.
+`BRON: ANDERE STUDENT` marque le travail de quelqu'un d'autre. La consigne interdit à l'IA de le présenter comme celui de l'utilisateur.
 
 ## Contraintes techniques à respecter
-- **`CONTEXTE` (num_ctx = 16384) doit être identique dans `precharger()` et `repondre()`**, sinon Ollama recharge le modèle à chaque réponse.
-- **`garder_consigne()`** fait lire la consigne seule à Ollama, au chargement et à chaque ▶ Écouter. qwen3.5 est un modèle hybride : llama.cpp ne réutilise un début de prompt qu'à un point de sauvegarde. Sans ça, chaque réponse relit ~10 000 tokens (2,8 s au lieu de 1,2 s). Ne le supprime pas.
+- **`CONTEXTE` (num_ctx = 16384) doit être le même partout** : dans `precharger()`, `garder_consigne()`, `repondre()` et la vérification. Sinon Ollama recharge le modèle à chaque réponse.
+- **`garder_consigne()`** fait lire la consigne seule à Ollama, au chargement et à chaque Écouter. qwen3.5 est un modèle hybride : llama.cpp ne réutilise un début de prompt qu'à un point de sauvegarde. Sans cette étape, chaque réponse relit ~10 000 tokens (2,8 s au lieu de 1,2 s). Ne la supprime pas.
 - Les fiches et le contexte vont dans le message utilisateur, jamais dans le prompt système, pour que la consigne reste en cache.
-- Budget : la consigne fait ~7 500 tokens et chaque capture à 1280 px ~880 tokens. Avec 3 captures, des fiches et la réponse, on approche des 16 384. Si tu allonges beaucoup la consigne ou le sujet.txt, mesure `prompt_eval_count`.
-- La vérification tourne sans « think », avec un vote à 3 : sur 18 réponses piégées, 9/9 fautes trouvées avec la bonne phrase et 2/9 fausses alertes, en ~6 s. Avec « think » : 47 s en moyenne et 7 sorties vides sur 18 (le modèle épuise sa limite de texte en réfléchissant).
-- Les fichiers `consigne.txt`, `moi.txt` et ceux du sujet sont relus à chaque réponse : on peut les modifier sans relancer l'app. Après une modification de code, il faut relancer.
+- Budget : la consigne fait ~7 500 tokens, et chaque capture à 1280 px ~880 tokens. Avec 3 captures, des fiches et la réponse, on approche des 16 384. Si tu allonges beaucoup la consigne ou `sujet.txt`, mesure `prompt_eval_count`.
+- La vérification tourne sans « think », avec un vote à 3. Sur 18 réponses piégées, elle a trouvé 9 fautes sur 9 avec la bonne phrase, pour 2 fausses alertes sur 9, en ~6 s. Avec « think » : 47 s en moyenne, et 7 sorties vides sur 18.
+- La consigne, `moi.txt` et les fichiers du sujet sont relus à chaque réponse : on peut les modifier sans relancer. Après une modification de code, il faut relancer.
 - Ne modifie pas la consigne pendant que l'utilisateur fait un test en direct : propose plutôt.
 
 ## Vérifier que ça marche
-- `.venv\Scripts\python.exe -c "import moteur, app"` : les `assert` en bas des deux fichiers sont des auto-tests.
-- Ensuite, un test réel : mode « Quand j'appuie », une vidéo d'entretien YouTube avec sous-titres, puis F8. La réponse doit commencer en ~2 s et la vérification arriver quelques secondes plus tard.
+- Les `assert` en bas des fichiers servent d'auto-tests :
+  ```
+  .venv\Scripts\python.exe -c "import moteur, app, app_web, carte, installation"
+  ```
+- Ouvre `interface/index.html` dans un navigateur et lance `afficher(DEMO.faux)` (ou `install`, `lecture`…) dans la console pour voir chaque état.
+- Test réel : mode Sur demande, une vidéo d'entretien avec sous-titres, puis F8. La réponse doit commencer en ~2 s, et la vérification arriver quelques secondes plus tard.
 - `journal.txt` montre chaque tour : ce qui a été entendu, la réponse et les temps.

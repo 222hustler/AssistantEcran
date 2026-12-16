@@ -1,10 +1,10 @@
 # Assistant écran
 
-Un assistant en direct pour Windows, **100 % local et gratuit** : il écoute la réunion (le son du PC et, si tu veux, ton micro), regarde ton écran, et affiche en quelques secondes la réponse à la question qu'on vient de te poser, à la première personne, prête à être dite.
+Un assistant en direct pour Windows, **100 % local et gratuit**. Pendant une réunion ou un entretien, il écoute (le son du PC et, si tu veux, ton micro), regarde ton écran, et affiche en quelques secondes la réponse à la question qu'on vient de te poser : à la première personne, prête à être dite.
 
-Tu peux lui donner un dossier avec tous les documents d'un projet (PDF, Word, notes, plans). Il le lit avant la réunion, prépare des fiches et des questions d'entraînement, puis s'en sert pour répondre.
+Tu peux aussi lui donner un dossier avec tous les documents d'un projet (PDF, Word, notes, images, plans). Il le lit avant la réunion, en tire des fiches et des questions d'entraînement, puis s'en sert pour répondre avec les vrais chiffres, noms et décisions.
 
-Rien ne part sur Internet : la transcription (Whisper) et l'IA (Ollama) tournent sur ta carte graphique.
+Rien ne part sur Internet : la transcription (Whisper) et l'IA (Ollama) tournent sur ton PC.
 
 <p align="center">
   <img src="docs/repos.png" width="330" alt="Au repos : les questions d'entraînement du dossier">
@@ -13,72 +13,102 @@ Rien ne part sur Internet : la transcription (Whisper) et l'IA (Ollama) tournent
 
 > Utilise-le là où c'est permis. Préviens les personnes enregistrées quand la loi ou les règles de la réunion l'exigent, et respecte le règlement des examens.
 
-## Comment ça marche
+## Démarrage rapide
 
-```
-son du PC + micro ──► Whisper (transcription locale) ──┐
-captures d'écran ─────────────────────────────────────►├─► modèle Ollama (lit le texte ET l'image) ──► réponse
-fiches de ton dossier (trouvées par mots-clés) ────────┘          │
-                                                                   └─► vérification en fond (✓ ou point barré + correction)
-```
+1. Installe [Python 3.9 ou plus](https://www.python.org/downloads/) (coche « Add python.exe to PATH »).
+2. Télécharge ce dépôt : **Code → Download ZIP**, puis décompresse (ou `git clone`).
+3. Double-clique sur **`Lancer.bat`**. La première fois, il prépare Python (quelques minutes), puis ouvre l'app.
+4. L'app affiche **Installer ce qu'il faut**. Coche ce que tu veux, clique sur **Installer**, puis sur **Commencer**.
+5. Clique sur **Écouter**. Quand on te pose une question, appuie sur **Question** (F8).
 
-1. **Écouter** : l'app écoute en continu et garde les ~40 dernières secondes de son.
-2. **Question** : elle cherche la question dans ce qu'elle vient d'entendre et sur les dernières captures d'écran (sous-titres, chat Teams, document partagé), puis écrit la réponse. **Écran** sert quand la question est écrite à l'écran.
-3. La réponse arrive en points rapides (**Court**), puis en texte complet (**Détaillé**).
-4. En fond, l'IA **vérifie** chaque affirmation (jusqu'à 3 fois, faute signalée seulement si la majorité la trouve). Un point faux est barré, avec juste en dessous, en vert, la phrase à dire pour te rattraper.
-5. La transcription peut se tromper : l'IA propose aussi 2 autres questions possibles (**‹ 1/3 ›**) et prépare leurs réponses.
+## Installation au premier lancement
 
-Trois façons de répondre (dans les réglages) :
-- **Sur demande** (conseillé) : réponse seulement quand tu appuies sur Question.
-- **Tout seul** : réponse dès que l'autre a fini sa phrase.
-- **Après Stop** : enregistre (petite barre discrète), puis répond à tout à l'arrêt.
+L'app lit ta carte graphique et te propose une liste à cocher :
 
-## Ce qu'il faut
+- **Ollama**, s'il manque : c'est lui qui fait tourner l'IA. L'app l'installe avec winget, l'outil d'installation de Windows. Sans winget, installe-le depuis [ollama.com/download](https://ollama.com/download).
+- **Les modèles qui lisent l'écran** : celui qui va avec ta carte est coché et marqué « conseillé ». Ceux qui sont trop gros pour ta carte sont signalés en orange, ceux que tu as déjà sont marqués « ✓ Installé ».
+- **La reconnaissance vocale** (Whisper), dans la taille qui va avec ta carte.
 
-- Windows 10 ou 11 (Edge WebView2, déjà présent dans Windows à jour).
-- [Python 3.9+](https://www.python.org/downloads/) avec tkinter (coché par défaut dans l'installateur).
-- [Ollama](https://ollama.com/download) : l'app l'installe pour toi au premier lancement (avec winget), sinon installe-le à la main.
-- Une carte graphique NVIDIA conseillée. Sans elle, ça marche, mais lentement.
+Chaque téléchargement a sa barre de progression. Plus tard, pour ajouter un modèle : **Réglages → Installer d'autres modèles**.
 
 ### Modèles selon ta carte graphique
 
-L'app lit la mémoire de ta carte (`nvidia-smi`) et choisit les modèles toute seule. Pour voir ton profil : `python carte.py`.
+L'app lit la mémoire de ta carte avec `nvidia-smi`. Pour voir ton profil : `.venv\Scripts\python.exe carte.py`.
 
 | Mémoire vidéo | Exemples de cartes | Modèle Ollama (lit l'écran) | Whisper |
 |---|---|---|---|
-| 12 Go et plus | RTX 3060 12 Go, 3080 Ti, 4070, 4080, 4090 | `qwen3.5:9b` (6,6 Go) | `large-v3` |
-| 10 à 11 Go | RTX 3080 10 Go, 2080 Ti | `qwen3.5:9b` | `large-v3-turbo` |
+| 12 Go et plus | RTX 3060 12 Go, 3080 Ti, 4070, 4080, 4090 | `qwen3.5:9b` (6,6 Go) | `large-v3` (3,1 Go) |
+| 10 à 11 Go | RTX 3080 10 Go, 2080 Ti | `qwen3.5:9b` | `large-v3-turbo` (1,6 Go) |
 | 8 Go | RTX 3060 Ti, 3070, 4060 | `qwen3.5:4b` (3,3 Go) | `large-v3-turbo` |
-| 6 Go | RTX 2060, 3060 portable | `qwen3.5:4b` | `small` |
-| moins, ou pas de NVIDIA | | `qwen3.5:2b` (2,7 Go) | `small` (processeur) |
+| 6 Go | RTX 2060, 3060 portable | `qwen3.5:4b` | `small` (0,5 Go) |
+| moins, ou pas de NVIDIA | | `qwen3.5:2b` (2,7 Go) | `small`, sur le processeur si la carte ne suit pas |
 
-Tu peux choisir un autre modèle dans les réglages : la liste montre tous les modèles installés qui savent lire une image (`qwen3-vl`, `gemma3`…). Les profils sont dans `carte.py` si tu veux les ajuster.
+Dans les réglages, tu peux choisir n'importe quel modèle installé qui sait lire une image (`qwen3-vl`, `gemma3`…). Les profils sont dans `carte.py` si tu veux les ajuster.
 
-## Installation
+## Comment ça marche
 
-1. Installe [Python 3.9+](https://www.python.org/downloads/) (coche « Add python.exe to PATH »).
-2. Télécharge ce dépôt (bouton **Code → Download ZIP**, puis décompresse, ou `git clone`).
-3. Double-clique sur **`Lancer.bat`**. La première fois, il prépare Python (quelques minutes), puis ouvre l'app.
-4. Au premier lancement, l'app affiche **Installer ce qu'il faut** : ta carte graphique, et une liste à cocher avec Ollama (s'il manque), les modèles qui lisent l'écran (celui qui va avec ta carte est coché et marqué « conseillé », ceux trop gros sont signalés) et la reconnaissance vocale. Tu coches, tu cliques **Installer**, tu suis la progression, puis **Commencer**.
+```
+son du PC + micro ──► Whisper (transcription) ──────┐
+captures d'écran (3 max) ──────────────────────────►├─► modèle Ollama (lit le texte ET les images) ──► réponse
+fiches de ton dossier (trouvées par mots-clés) ─────┘                │
+                                                                      ├─► vérification en fond
+                                                                      └─► 2 autres questions possibles
+```
 
-Plus tard, pour ajouter un modèle : **Réglages → Installer d'autres modèles**.
+1. **Écouter** : l'app écoute en continu, transcrit, et capture ton écran régulièrement. Sa propre fenêtre est grisée sur les captures, pour que l'IA ne se lise pas elle-même.
+2. **Question** (F8) : l'app cherche la question dans les ~40 dernières secondes de son et sur 3 captures d'écran (sous-titres, chat Teams, document partagé). Elle écrit la question en titre, puis la réponse.
+3. **Écran** (F6) : à utiliser quand la question est **écrite** à l'écran (chat, message, diapo). L'app la lit sur la capture actuelle et garde le son comme contexte. Question fait la même chose tout seul quand rien de neuf n'a été dit depuis la dernière réponse.
+4. La réponse arrive d'abord en points rapides (**Court**), puis en texte complet (**Détaillé**). F10 passe de l'un à l'autre.
+5. Après une Question, l'IA **vérifie** sa réponse en fond, en contrôlant chaque affirmation (environ 5 s). Elle le fait jusqu'à 3 fois et ne signale une faute que si la majorité en trouve une. En haut de la carte s'affiche « ✓ Vérifié » ou « ✕ Erreur corrigée en vert ». Le point faux est barré, et juste en dessous, en vert, s'affiche la phrase à dire pour te rattraper.
+6. La transcription peut se tromper sur un mot. Après une Question entendue, l'IA propose donc aussi **2 autres questions possibles** (des mots qui sonnent pareil) et prépare leurs réponses en fond. Tu passes de l'une à l'autre avec **‹ 1/3 ›** ou F7.
 
-Ensuite, `Lancer.bat` ouvre directement l'app. En cas de souci, regarde `journal.txt`. Supprime le dossier `.venv` pour tout réinstaller.
+### Quand répondre (réglages)
+
+- **Sur demande** (conseillé) : l'app écoute en continu et ne répond que quand tu appuies sur Question. C'est le seul mode avec la vérification et les autres questions possibles.
+- **Tout seul** : elle répond dès que l'autre a fini sa phrase.
+- **Après Stop** : elle enregistre (la fenêtre devient une petite barre pour ne pas cacher l'écran), puis répond à tout quand tu arrêtes.
+
+### Un dossier par réunion
+
+Clique sur le titre en haut de la fenêtre, puis sur **Choisir un dossier…**. Mets-y tout ce qui concerne la réunion, sous-dossiers compris :
+
+- **Documents lus** : PDF, Word (`.docx`), `.txt`, `.md`, `.csv` et images (`.png`, `.jpg`). Les images et les pages de plans sont décrites par le modèle. Au plus 300 documents.
+- **Ton rôle** : une petite note du genre « Je suis l'architecte stagiaire, réunion de chantier avec les clients Dupont… ». L'app la retrouve et s'en sert pendant toute la discussion.
+
+L'app lit le dossier toute seule, avec la progression affichée, et le relit quand tu ajoutes, modifies ou enlèves un fichier. Elle range son travail dans un sous-dossier `_assistant/` : un résumé, des fiches en français, néerlandais et anglais, le vocabulaire du sujet, et 15 questions probables avec leurs réponses. Elle ne modifie jamais tes fichiers.
+
+Au repos, la carte montre ces **questions d'entraînement** : clique sur une question pour voir sa réponse. Le menu du titre permet aussi de revenir à **Aucun sujet**, d'ouvrir le dossier ou de le relire en entier.
+
+Un exemple fictif est fourni dans `sujets/Projet Dupont/`.
 
 ## Personnaliser
 
-- **Qui tu es** : copie `moi.exemple.txt` en `moi.txt` et remplis-le (études, expériences, objectifs). Quand on te pose une question sur toi, l'IA s'en sert. Ce qui n'y est pas, elle le met entre [crochets] pour que tu complètes.
-- **Les règles de réponse** : `consigne.exemple.txt` est utilisée par défaut. Pour la modifier (ton métier, le ton, les exemples), copie-la en `consigne.txt`.
-- **Un dossier par réunion** : clique sur le titre en haut de la fenêtre → **Choisir un dossier…**. Mets-y tout : documents, sous-dossiers, et une petite note du genre « Je suis l'architecte stagiaire, réunion de chantier avec les clients… ». L'app lit le dossier, et le relit quand tu ajoutes, modifies ou enlèves un fichier. Elle range son travail dans `_assistant/` à l'intérieur, sans jamais toucher à tes fichiers. Un exemple fictif est fourni dans `sujets/Projet Dupont/`.
-- Facultatif, à la racine du dossier : `sujet.txt` (règles propres à ce sujet), `fiches.md` (tes propres fiches), `mots_cles.txt` (vocabulaire pour Whisper).
+- **Qui tu es** : copie `moi.exemple.txt` en `moi.txt` et remplis-le (études, expériences, objectifs, forces et faiblesses). Quand on te pose une question sur toi, l'IA s'en sert. Ce qu'elle ne sait pas, elle le met entre [crochets], pour que tu complètes en le disant.
+- **Les règles de réponse** : `consigne.exemple.txt` est utilisée par défaut. Pour changer le métier visé, le ton ou les exemples, copie-la en `consigne.txt` et modifie la copie.
+- **Pour un dossier**, facultatif, à sa racine :
+  - `sujet.txt` : règles et connaissances propres à ce sujet ;
+  - `fiches.md` : tes propres fiches, une par section `## Titre` ;
+  - `mots_cles.txt` : le vocabulaire du sujet, pour que Whisper écrive bien les termes. Seulement en français et en anglais.
 
-`moi.txt`, `consigne.txt`, `reglages.json` et `journal.txt` restent sur ton PC : ils sont dans `.gitignore`.
+Ces fichiers sont relus à chaque réponse : tu peux les modifier sans relancer l'app.
 
-`journal.txt` garde, pour le dépannage, ce qui a été entendu et répondu pendant la dernière session. Il reste sur ton PC et il est effacé à chaque lancement.
+### Réglages
 
-## Raccourcis (actifs même quand une autre fenêtre est devant)
+| Réglage | Effet |
+|---|---|
+| Quand répondre | Sur demande, Tout seul ou Après Stop (voir plus haut) |
+| Langue | Français, Néerlandais, Anglais ou détection automatique : langue de l'écoute et de la réponse |
+| Écran | L'écran à capturer, si tu en as plusieurs |
+| Écouter aussi mon micro | Ajoute ta voix à la transcription |
+| Modèle | Le modèle Ollama utilisé, parmi ceux qui lisent les images |
+| Réfléchir avant de répondre | Plus juste sur les questions difficiles, mais nettement plus lent |
+| Afficher ce qui a été entendu | Montre la transcription sous la réponse |
 
-L'app prend le premier raccourci libre de chaque liste et l'affiche sur le bouton.
+Les réglages sont figés pendant l'écoute et retenus d'une fois sur l'autre.
+
+## Raccourcis
+
+Ils marchent même quand une autre fenêtre est devant. Pour chaque action, l'app prend le premier raccourci libre de la liste et l'affiche sur le bouton.
 
 | Action | Raccourcis |
 |---|---|
@@ -86,29 +116,51 @@ L'app prend le premier raccourci libre de chaque liste et l'affiche sur le bouto
 | Question | F8, sinon Ctrl+Alt+E |
 | Question écrite à l'écran | F6, sinon Ctrl+Alt+S |
 | Autre question possible | F7, sinon Ctrl+Alt+D |
-| Court / Détaillé | F10, sinon Ctrl+Alt+W |
+| Court / Détaillé | Ctrl+Alt+W, sinon F10 |
+
+## Vie privée
+
+- La transcription, les captures et les réponses restent sur ton PC. L'app ne parle qu'à Ollama, sur `127.0.0.1`.
+- Internet sert seulement à télécharger Ollama, les modèles et Whisper, quand tu les coches.
+- `journal.txt` garde, pour le dépannage, ce qui a été entendu et répondu pendant la dernière session. Il est effacé à chaque lancement.
+- `moi.txt`, `consigne.txt`, `reglages.json`, `journal.txt` et les dossiers `_assistant/` sont dans `.gitignore` : ils ne partent pas si tu publies ta copie.
+
+## En cas de souci
+
+| Problème | Solution |
+|---|---|
+| `Lancer.bat` dit que Python est introuvable | Installe Python 3.9+ en cochant « Add python.exe to PATH », puis relance |
+| L'installation de Python a échoué | Lis le message, puis supprime le dossier `.venv` et relance pour tout refaire |
+| « Ollama ne démarre pas » | Ouvre Ollama à la main (menu Démarrer), puis relance l'app |
+| Réponses lentes | Prends un modèle plus petit dans les réglages, ou coupe « Réfléchir avant de répondre » |
+| Un raccourci ne marche pas | Un autre programme le tient déjà : l'app prend le suivant de la liste, affiché sur le bouton |
+| La fenêtre est vide ou blanche | Mets à jour Windows (Edge WebView2). L'ancienne fenêtre se lance avec `.venv\Scripts\python.exe app.py` |
+| Autre chose | Regarde `journal.txt` |
+
+**Mettre à jour** : `git pull`, ou retélécharge le ZIP par-dessus. Tes fichiers personnels ne sont pas écrasés, puisqu'ils ne sont pas dans le dépôt.
 
 ## Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `Lancer.bat` | Installation et lancement |
-| `app_web.py` | La fenêtre : toute la logique en Python, qui envoie l'état à la page |
-| `interface/index.html` | La page affichée (HTML/CSS/JS, rien en ligne). Ouverte dans un navigateur, elle montre une démo |
-| `app.py` | Ancienne fenêtre tkinter, utilisée si pywebview manque |
-| `moteur.py` | Capture du son et de l'écran, Whisper, appels à Ollama, recherche dans les fiches |
+| `Lancer.bat` | Prépare Python au premier lancement, puis ouvre l'app |
+| `app_web.py` | La fenêtre : toute la logique en Python, qui envoie un état à la page |
+| `interface/index.html` | La page affichée (HTML, CSS, JavaScript, rien en ligne). Ouverte dans un navigateur, elle montre une démo |
+| `moteur.py` | Capture du son et de l'écran, Whisper, appels à Ollama, recherche dans les fiches, vérification |
 | `preparer.py` | Lecture d'un dossier : résumé, fiches en 3 langues, vocabulaire, questions d'entraînement |
 | `carte.py` | Choix des modèles selon la carte graphique |
 | `installation.py` | Écran du premier lancement : installe Ollama, les modèles cochés et Whisper |
+| `app.py` | Ancienne fenêtre tkinter, utilisée si pywebview manque |
 | `consigne.exemple.txt`, `moi.exemple.txt` | Règles de réponse et fiche « qui je suis », à copier et adapter |
-| `A_LIRE_POUR_CLAUDE.md` | Notes techniques détaillées (pour toi ou pour une IA de code) |
+| `sujets/Projet Dupont/` | Exemple de dossier fictif |
+| `A_LIRE_POUR_CLAUDE.md` | Notes techniques détaillées, pour toi ou pour une IA de code |
 
 ## Limites
 
-- Windows uniquement (capture du son du PC par WASAPI, raccourcis globaux).
-- La qualité dépend du modèle : sur une petite carte, les réponses sont plus courtes et se trompent plus souvent. La vérification aide, mais relis avant de dire.
-- La première réponse après le lancement est plus lente (chargement du modèle en mémoire).
+- Windows uniquement : la capture du son du PC (WASAPI) et les raccourcis globaux sont propres à Windows.
+- La qualité dépend du modèle : sur une petite carte, les réponses se trompent plus souvent. La vérification aide, mais relis avant de dire.
+- La première réponse après le lancement est plus lente, le temps de charger le modèle en mémoire.
 
 ## Licence
 
-MIT : libre d'utiliser, modifier et partager. Voir [LICENSE](LICENSE).
+MIT : libre d'utiliser, de modifier et de partager. Voir [LICENSE](LICENSE).
