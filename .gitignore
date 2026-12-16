@@ -1,0 +1,13 @@
+# environnement et fichiers recréés à chaque lancement
+.venv/
+__pycache__/
+journal.txt
+reglages.json
+
+# personnel : jamais publié (des exemples sont fournis : consigne.exemple.txt, moi.exemple.txt)
+consigne.txt
+moi.txt
+sujets/DevOps/
+
+# ce que l'appli tire des documents d'un dossier
+_assistant/

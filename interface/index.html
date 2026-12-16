@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant écran</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --fond: oklch(0.18 0.004 270);
+    --carte: oklch(0.235 0.005 270);
+    --carte-2: oklch(0.285 0.006 270);
+    --trait: oklch(1 0 0 / 0.07);
+    --texte: oklch(0.97 0.003 270);
+    --doux: oklch(0.75 0.008 270);
+    --accent: oklch(0.50 0.17 258);        /* blanc dessus : ≥ 5.5:1 */
+    --accent-haut: oklch(0.55 0.17 258);
+    --puce: oklch(0.68 0.14 255);
+    --rouge: oklch(0.71 0.17 25);
+    --orange: oklch(0.80 0.15 70);
+    --vert: oklch(0.80 0.17 150);
+    --sortie: cubic-bezier(0.22, 1, 0.36, 1);
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--fond); color: var(--texte); overflow: hidden; user-select: none; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent-haut); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .app { height: 100%; display: grid; grid-template-rows: auto 1fr auto auto; gap: 8px; padding: 10px; }
+  .app.compact { grid-template-rows: auto; align-content: center; }
+  .compact .tete, .compact .carte, .compact .entendu { display: none; }
+
+  /* ----- en-tête : sujet + état, réglages ----- */
+  .tete { display: flex; align-items: center; gap: 6px; padding: 0 2px 0 4px; min-height: 34px; }
+  .sujet { min-width: 0; max-width: 60%; display: flex; align-items: center; gap: 6px; padding: 4px 6px; margin-left: -6px; border-radius: 8px; font-weight: 600; font-size: 14.5px; }
+  .sujet span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sujet svg { flex: none; opacity: 0.5; }
+  .sujet:hover:not([disabled]) { background: oklch(1 0 0 / 0.06); }
+  .sujet[disabled] { cursor: default; } .sujet[disabled] svg { opacity: 0; }
+  .etat { flex: 1; min-width: 0; color: var(--doux); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ecoute .etat { color: var(--rouge); }
+  .point { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--rouge); margin-right: 6px; vertical-align: 1px; animation: battre 1.6s ease-in-out infinite; }
+  .ecoute .point { display: inline-block; }
+  @keyframes battre { 50% { opacity: 0.35; } }
+  .icone { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--doux); flex: none; }
+  .icone:hover { background: oklch(1 0 0 / 0.07); color: var(--texte); }
+
+  /* ----- menu des dossiers ----- */
+  .menu { position: fixed; z-index: 20; top: 44px; left: 8px; min-width: 230px; max-width: calc(100% - 16px); padding: 5px; border-radius: 10px; background: var(--carte-2); border: 1px solid oklch(1 0 0 / 0.1); box-shadow: 0 10px 30px oklch(0 0 0 / 0.45); }
+  .menu button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 7px 10px; border-radius: 6px; text-align: left; font-size: 13px; }
+  .menu button:hover { background: var(--accent); color: white; }
+  .menu button:hover small { color: oklch(1 0 0 / 0.75); }
+  .menu small { color: var(--doux); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .menu .coche { width: 12px; flex: none; color: var(--puce); }
+  .menu .nom { flex: none; max-width: 65%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu hr { border: 0; border-top: 1px solid var(--trait); margin: 4px 6px; }
+
+  /* ----- la carte réponse ----- */
+  .carte { min-height: 0; display: flex; flex-direction: column; border-radius: 12px; background: var(--carte); border: 1px solid var(--trait); }
+  .carte-tete { display: flex; align-items: center; gap: 4px; padding: 8px 8px 0 14px; min-height: 36px; }
+  .alt { display: flex; align-items: center; gap: 2px; color: var(--doux); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: -8px; }
+  .alt button { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--doux); }
+  .alt button:hover { background: oklch(1 0 0 / 0.07); color: var(--texte); }
+  .verif { flex: 1; font-size: 12px; color: var(--doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .verif.ok { color: var(--vert); }
+  .verif.faux { color: var(--rouge); }
+  .segments { display: inline-flex; padding: 2px; border-radius: 8px; background: oklch(1 0 0 / 0.06); flex: none; }
+  .segments button { padding: 4px 11px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--doux); transition: background 0.2s, color 0.2s; }
+  .segments button[aria-pressed="true"] { background: var(--carte-2); color: var(--texte); box-shadow: 0 1px 2px oklch(0 0 0 / 0.35); }
+  .segments button[disabled] { cursor: default; opacity: 0.5; }
+  .defile { flex: 1; min-height: 0; overflow: auto; padding: 10px 16px 16px; scrollbar-width: thin; scrollbar-color: oklch(1 0 0 / 0.15) transparent; user-select: text; }
+  .question { font-weight: 600; font-size: 15.5px; line-height: 1.35; margin-bottom: 10px; text-wrap: balance; }
+  .reponse { font-size: 14.5px; line-height: 1.5; }
+  .reponse p { margin: 0 0 8px; text-wrap: pretty; white-space: pre-wrap; }
+  .reponse ul { list-style: none; padding: 0; margin: 0 0 6px; display: grid; gap: 6px; }
+  .reponse li { position: relative; padding-left: 16px; }
+  .reponse li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: var(--puce); }
+  /* faux : barré et grisé, la correction juste en dessous */
+  .reponse .barre { color: var(--doux); text-decoration: line-through; text-decoration-color: var(--rouge); text-decoration-thickness: 1.5px; }
+  .reponse li.faux::before { background: var(--rouge); }
+  .correction { display: block; margin: 4px 0 2px; padding: 6px 10px; border-radius: 8px; background: oklch(0.80 0.17 150 / 0.12); color: oklch(0.93 0.07 150); font-weight: 600; }
+  .reponse .alerte { color: var(--orange); }
+  .reponse pre { position: relative; margin: 4px 0 10px; padding: 10px 12px; border-radius: 8px; background: oklch(0.16 0.006 270); border: 1px solid var(--trait); font: 12.5px/1.5 "Cascadia Mono", Consolas, monospace; color: oklch(0.9 0.04 250); white-space: pre-wrap; }
+  .reponse pre button { position: absolute; top: 5px; right: 5px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 5px; background: oklch(1 0 0 / 0.08); color: var(--doux); }
+  .vide { color: var(--doux); font-size: 13.5px; line-height: 1.5; white-space: pre-line; }
+  .vide b { color: var(--texte); }
+  .erreur { color: var(--orange); }
+  .entr { display: grid; gap: 4px; margin-top: 10px; }
+  .entr details { border-radius: 8px; padding: 7px 10px; background: oklch(1 0 0 / 0.04); }
+  .entr summary { cursor: pointer; color: var(--texte); font-weight: 600; font-size: 13px; list-style: none; }
+  .entr summary::-webkit-details-marker { display: none; }
+  .entr .reponse { font-size: 13px; margin-top: 6px; }
+  .jauge { height: 4px; border-radius: 2px; background: oklch(1 0 0 / 0.08); overflow: hidden; margin: 10px 0 6px; }
+  .jauge i { display: block; height: 100%; border-radius: 2px; background: var(--puce); transition: width 0.4s var(--sortie); }
+  .curseur::after { content: ""; display: inline-block; width: 6px; height: 14px; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--puce); animation: battre 1s steps(2) infinite; }
+  .entendu { max-height: 4.6em; overflow: auto; padding: 0 4px; color: var(--doux); font-size: 12px; line-height: 1.5; user-select: text; }
+
+  /* ----- actions ----- */
+  .actions { display: flex; gap: 6px; }
+  .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 10px; font-weight: 600; font-size: 13.5px; background: var(--carte); border: 1px solid var(--trait); white-space: nowrap; transition: background 0.15s, transform 0.1s; }
+  .bouton:hover { background: var(--carte-2); }
+  .bouton:active { transform: scale(0.98); }
+  .actions .principal, .actions #ecouter { flex: 1; }
+  .bouton.principal { background: var(--accent); border-color: transparent; color: white; }
+  .bouton.principal:hover { background: var(--accent-haut); }
+  .bouton.stop { color: var(--rouge); font-variant-numeric: tabular-nums; }
+  .bouton.stop i { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
+  .bouton[disabled] { opacity: 0.45; cursor: default; transform: none; }
+  kbd { font: 600 10px/1 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: var(--doux); padding: 2px 4px; border-radius: 4px; border: 1px solid oklch(1 0 0 / 0.14); }
+  .principal kbd { color: white; border-color: oklch(1 0 0 / 0.4); }
+  .repos .en-ecoute, .ecoute .au-repos { display: none; }
+
+  /* ----- réglages ----- */
+  .feuille { position: fixed; inset: 0; z-index: 10; background: var(--fond); padding: 10px 12px 14px; overflow: auto; transform: translateY(100%); visibility: hidden; transition: transform 0.3s var(--sortie), visibility 0.3s; }
+  .feuille.on { transform: none; visibility: visible; }
+  .feuille-tete { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px 10px; font-weight: 600; font-size: 15px; }
+  .feuille-tete .bouton { height: 30px; flex: none; }
+  .verrou { color: var(--orange); font-size: 12px; margin: 0 4px 4px; }
+  .groupe-titre { color: var(--doux); font-size: 11.5px; font-weight: 600; margin: 12px 6px 5px; }
+  .groupe { border-radius: 12px; background: var(--carte); border: 1px solid var(--trait); padding: 0 12px; }
+  .ligne { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 7px 0; font-size: 13.5px; }
+  .ligne + .ligne { border-top: 1px solid var(--trait); }
+  .aide { color: var(--doux); font-size: 12px; }
+  .ligne .segments { flex: 1; display: flex; } .ligne .segments button { flex: 1; }
+  select { font: inherit; font-size: 13px; color: var(--texte); background: oklch(1 0 0 / 0.07); border: 0; border-radius: 7px; padding: 5px 26px 5px 9px; appearance: none; max-width: 190px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a7a7ad' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
+  select[disabled] { opacity: 0.5; }
+  select option { background: oklch(0.26 0.005 270); }
+  .interrupteur { position: relative; width: 38px; height: 22px; flex: none; border-radius: 11px; background: oklch(1 0 0 / 0.15); transition: background 0.2s; }
+  .interrupteur::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: white; transition: transform 0.2s var(--sortie); }
+  .interrupteur[aria-checked="true"] { background: var(--vert); }
+  .interrupteur[aria-checked="true"]::after { transform: translateX(16px); }
+  .interrupteur[disabled] { opacity: 0.5; cursor: default; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; } }
+</style>
+</head>
+<body>
+<div class="app repos" id="app">
+  <header class="tete">
+    <button class="sujet" id="sujet" title="Choisir le dossier de la discussion" aria-haspopup="menu"><span id="sujet-nom">Aucun sujet</span>
+      <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1 1l4 4 4-4"/></svg></button>
+    <div class="etat" id="etat" aria-live="polite"><span class="point"></span><span id="etat-txt"></span></div>
+    <button class="icone" id="ouvrir-reglages" title="Réglages" aria-label="Réglages">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
+  </header>
+  <div class="menu" id="menu" role="menu" hidden></div>
+
+  <main class="carte">
+    <div class="carte-tete">
+      <div class="alt" id="alt" hidden>
+        <button data-autre="-1" aria-label="Question précédente"><svg width="7" height="11" viewBox="0 0 7 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 1L1.5 5.5 6 10"/></svg></button>
+        <span id="alt-txt">1/3</span>
+        <button data-autre="1" id="suiv" aria-label="Autre question possible"><svg width="7" height="11" viewBox="0 0 7 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1 1l4.5 4.5L1 10"/></svg></button>
+      </div>
+      <div class="verif" id="verif"></div>
+      <div class="segments" id="longueur" title="Court ou détaillé">
+        <button data-v="court" aria-pressed="true">Court</button><button data-v="long" aria-pressed="false">Détaillé</button>
+      </div>
+    </div>
+    <div class="defile" id="defile">
+      <div class="question" id="question" hidden></div>
+      <div class="reponse" id="reponse"></div>
+    </div>
+  </main>
+  <div class="entendu" id="entendu" hidden></div>
+
+  <footer class="actions">
+    <button class="bouton principal au-repos" id="ecouter"><span id="ecouter-txt">Chargement…</span><kbd id="k-ecouter" hidden></kbd></button>
+    <button class="bouton stop en-ecoute" id="stop" title="Arrêter"><i></i><span id="chrono">0:00</span></button>
+    <button class="bouton principal en-ecoute" id="question-btn"><span id="question-txt">Question</span><kbd id="k-question" hidden></kbd></button>
+    <button class="bouton en-ecoute" id="ecran" title="La question est écrite à l'écran">Écran<kbd id="k-ecran" hidden></kbd></button>
+  </footer>
+</div>
+
+<section class="feuille" id="feuille" aria-label="Réglages">
+  <div class="feuille-tete">Réglages<button class="bouton principal" id="fermer-reglages">Terminé</button></div>
+  <div class="verrou" id="verrou" hidden>Arrête l'écoute pour changer ces réglages.</div>
+  <div class="groupe-titre">Quand répondre</div>
+  <div class="groupe">
+    <div class="ligne"><div class="segments" id="mode"><button data-v="appui" aria-pressed="true">Sur demande</button><button data-v="auto" aria-pressed="false">Tout seul</button><button data-v="arret" aria-pressed="false">Après Stop</button></div></div>
+    <div class="ligne aide" id="mode-aide"></div>
+  </div>
+  <div class="groupe-titre">Écoute</div>
+  <div class="groupe">
+    <div class="ligne"><label for="langue">Langue</label><select id="langue"></select></div>
+    <div class="ligne"><label for="ecran-choix">Écran</label><select id="ecran-choix"></select></div>
+    <div class="ligne"><span>Écouter aussi mon micro</span><button class="interrupteur" role="switch" data-cle="micro" aria-checked="false" aria-label="Écouter aussi mon micro"></button></div>
+  </div>
+  <div class="groupe-titre">Modèle</div>
+  <div class="groupe">
+    <div class="ligne"><label for="modele">Modèle</label><select id="modele"></select></div>
+    <div class="ligne"><div>Réfléchir avant de répondre<div class="aide">Plus juste, mais plus lent.</div></div><button class="interrupteur" role="switch" data-cle="penser" aria-checked="false" aria-label="Réfléchir avant de répondre"></button></div>
+    <div class="ligne"><span>Afficher ce qui a été entendu</span><button class="interrupteur" role="switch" data-cle="son" aria-checked="false" aria-label="Afficher ce qui a été entendu"></button></div>
+  </div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const echapper = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const mots = (t) => new Set(t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/(\d)[\s.](?=\d{3})/g, "$1").match(/[a-z]{3,}|\d+/g) || []);
+const agir = (nom, arg = null) => window.pywebview?.api?.agir(nom, arg);
+const EXPLIQUE = { appui: "Je réponds quand tu appuies sur Question.", auto: "Je réponds tout seul dès que l'autre a fini sa phrase.", arret: "J'enregistre, puis je réponds à tout quand tu arrêtes." };
+let etat = null;   // dernier état reçu de Python
+
+// La vérification : [{faux: "ce que j'ai dit de faux", dire: "Correctie: …"}] tirés des lignes ❌ / 🗣.
+function fautes(verif) {
+  const liste = [];
+  for (const l of (verif || "").split("\n").map((x) => x.trim())) {
+    if (/^❌/.test(l)) liste.push({ faux: l.replace(/^❌\s*/, ""), dire: "" });
+    else if (/^🗣/.test(l) && liste.length) liste[liste.length - 1].dire = l.replace(/^🗣\s*/, "").replace(/^«\s*|\s*»$/g, "");
+  }
+  // une faute sans ligne ❌ (ex. mauvaise question) : la bonne réponse « ✔ » à la place
+  if (!liste.length && verif) { const ok = verif.split("\n").find((l) => /^\s*✔/.test(l)); if (ok) liste.push({ faux: "", dire: ok.replace(/^\s*✔\s*/, "") }); }
+  return liste;
+}
+
+// Le point de la réponse qui a le plus de mots en commun avec la faute, ou -1 si aucun ne colle.
+function pointFautif(points, faute) {
+  const f = mots(faute.faux);
+  let meilleur = -1, note = 0.34;
+  points.forEach((p, i) => {
+    const m = mots(p);
+    const n = [...f].filter((w) => m.has(w)).length / Math.max(1, f.size);
+    if (n > note) { note = n; meilleur = i; }
+  });
+  return meilleur;
+}
+
+// Texte du modèle -> HTML. Les points faux sont barrés, la correction juste en dessous.
+function mettreEnForme(texte, verif = "", enCours = false) {
+  const points = [], sortie = [];
+  texte.split(/```[^\n`]*\n?([\s\S]*?)(?:```|$)/).forEach((bloc, i) => {
+    if (i % 2) { sortie.push(`<pre><button data-copier>Copier</button>${echapper(bloc.replace(/\n$/, ""))}</pre>`); return; }
+    let liste = null;
+    for (const brut of bloc.split("\n")) {
+      const l = brut.trim().replace(/\*\*/g, "").replace(/`/g, "");
+      if (!l) { liste = null; continue; }
+      const puce = /^(•|-\s)/.test(l);
+      if (puce && !liste) sortie.push((liste = { ul: [] }));
+      if (!puce) liste = null;
+      const p = { texte: l.replace(/^(•|-)\s*/, ""), puce };
+      points.push(p);
+      (puce ? liste.ul : sortie).push(p);
+    }
+  });
+  const ailleurs = [];
+  for (const f of fautes(verif)) {
+    const i = f.faux ? pointFautif(points.map((p) => p.texte), f) : -1;
+    if (i < 0) ailleurs.push(f); else (points[i].fautes ||= []).push(f);
+  }
+  const correction = (f) => `<span class="correction">${echapper(f.dire || f.faux)}</span>`;
+  const rendu = (p) => {
+    const cls = p.fautes ? ' class="barre"' : /^⚠/.test(p.texte) ? ' class="alerte"' : "";
+    const txt = `<span${cls}>${echapper(p.texte)}</span>${(p.fautes || []).map(correction).join("")}`;
+    return p.puce ? `<li${p.fautes ? ' class="faux"' : ""}>${txt}</li>` : `<p>${txt}</p>`;
+  };
+  let html = ailleurs.map((f) => `<p>${correction(f)}</p>`).join("");   // faute qu'on n'a pas su placer : en tête
+  for (const s of sortie) html += typeof s === "string" ? s : s.ul ? "<ul>" + s.ul.map(rendu).join("") + "</ul>" : rendu(s);
+  return enCours ? html.replace(/(<\/(p|li)>)(?![\s\S]*<\/(p|li)>)/, '<span class="curseur"></span>$1') : html;
+}
+
+function contenu(e) {
+  if (e.progression != null)
+    return `<div class="vide"><b>Je lis le dossier</b><div class="jauge"><i style="width:${Math.round(e.progression * 100)}%"></i></div>${echapper(e.lecture || "")}</div>`;
+  if (e.message) return `<p class="erreur">${echapper(e.message)}</p>`;
+  if (e.texte) return mettreEnForme(e.texte, e.verif_etat === "faux" ? e.verif : "", e.en_cours);
+  if (e.question) return `<div class="vide">Réponse en préparation…</div>`;
+  if (e.entrainement?.length)
+    return `<div class="vide"><b>Pour t'entraîner</b> : les questions probables sur ce dossier.</div><div class="entr">` +
+      e.entrainement.map(([q, court, long]) => `<details><summary>${echapper(q)}</summary><div class="reponse">${mettreEnForme(e.longueur === "long" && long ? long : court)}</div></details>`).join("") + "</div>";
+  return `<div class="vide">${echapper(e.vide || "")}</div>`;
+}
+
+function choisir(id, valeur, actif = true) {
+  $(id).querySelectorAll("button").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.v === String(valeur)); b.disabled = !actif; });
+}
+function remplir(id, options, valeur, actif) {
+  const s = $(id), cle = JSON.stringify(options);
+  if (s.dataset.cle !== cle) { s.innerHTML = options.map((o, i) => `<option value="${i}">${echapper(o)}</option>`).join(""); s.dataset.cle = cle; }
+  s.value = String(valeur); s.disabled = !actif;
+}
+function touche(id, t) { $(id).textContent = t || ""; $(id).hidden = !t; }
+
+// Tout l'écran vient d'un seul état envoyé par Python (ou par la démo plus bas).
+function afficher(e) {
+  etat = e;
+  const ecoute = e.etat === "enregistre";
+  $("app").className = "app " + (ecoute ? "ecoute" : "repos") + (e.compact ? " compact" : "");
+  $("sujet-nom").textContent = e.sujet || "Aucun sujet";
+  $("sujet").disabled = !e.menu_actif;
+  if (!e.menu_actif) $("menu").hidden = true;
+  $("etat-txt").textContent = e.statut || "";
+  $("etat").title = e.statut_long || e.statut || "";
+  choisir("longueur", e.longueur);
+  $("longueur").title = "Court ou détaillé" + (e.touches.longueur ? ` (${e.touches.longueur})` : "");
+  $("alt").hidden = !e.alt;
+  if (e.alt) $("alt-txt").textContent = e.alt;
+  $("suiv").title = "Autre question possible" + (e.touches.autre ? ` (${e.touches.autre})` : "");
+  $("verif").className = "verif " + (e.verif_etat || "");
+  $("verif").textContent = { encours: "Vérification…", ok: "✓ Vérifié", faux: "✕ Erreur corrigée en vert" }[e.verif_etat] || "";
+  $("question").hidden = !e.question;
+  $("question").textContent = e.question || "";
+  const html = contenu(e), z = $("defile");
+  if ($("reponse").dataset.html !== html) {      // inchangé : on ne touche à rien (questions dépliées, sélection)
+    const enBas = z.scrollTop + z.clientHeight > z.scrollHeight - 30;
+    $("reponse").innerHTML = html; $("reponse").dataset.html = html;
+    if (e.en_cours && enBas) z.scrollTop = z.scrollHeight;
+  }
+  $("entendu").hidden = e.entendu == null;
+  $("entendu").textContent = e.entendu || "";
+  touche("k-ecouter", e.etat === "pret" && e.touches.ecouter);
+  touche("k-question", e.touches.question);
+  touche("k-ecran", e.touches.ecran);
+  $("chrono").textContent = e.chrono || "0:00";
+  $("ecouter-txt").textContent = e.bouton || "Écouter";
+  $("ecouter").disabled = !!e.bouton_inactif;
+  $("ecouter").classList.toggle("principal", !e.bouton_secondaire);
+  $("question-txt").textContent = e.mode === "arret" ? "Répondre" : "Question";
+  const r = e.reglages;
+  if (r) {
+    const libre = !r.verrou;
+    $("verrou").hidden = libre;
+    choisir("mode", e.mode, libre);
+    $("mode-aide").textContent = EXPLIQUE[e.mode];
+    remplir("langue", r.langues, r.langues.indexOf(r.langue), libre);
+    remplir("ecran-choix", r.ecrans, r.ecran, libre);
+    remplir("modele", r.modeles.length ? r.modeles : ["Chargement…"], Math.max(0, r.modeles.indexOf(r.modele)), libre && r.modeles.length > 0);
+    document.querySelectorAll(".interrupteur").forEach((s) => {
+      s.setAttribute("aria-checked", !!r[s.dataset.cle]);
+      s.disabled = s.dataset.cle !== "son" && !libre;
+    });
+  }
+  if (e.ouvrir_reglages != null) $("feuille").classList.toggle("on", e.ouvrir_reglages);   // démo seulement
+}
+
+function menu() {
+  const m = $("menu");
+  if (!m.hidden) { m.hidden = true; return; }
+  const item = (action, arg, nom, detail, coche) =>
+    `<button role="menuitem" data-action="${action}" data-arg="${echapper(JSON.stringify(arg))}"><span class="coche">${coche ? "✓" : ""}</span><span class="nom">${echapper(nom)}</span>${detail ? `<small>${echapper(detail)}</small>` : ""}</button>`;
+  let h = item("sujet", null, "Aucun sujet", "", !etat.sujet_chemin);
+  if (etat.dossiers.length) h += "<hr>" + etat.dossiers.map(([chemin, nom, parent]) => item("sujet", chemin, nom, parent, chemin === etat.sujet_chemin)).join("");
+  h += "<hr>" + item("parcourir", null, "Choisir un dossier…");
+  if (etat.sujet_chemin) h += item("ouvrir", null, "Ouvrir le dossier") + item("relire", null, "Relire tout le dossier");
+  m.innerHTML = h;
+  m.hidden = false;
+}
+
+document.addEventListener("click", (ev) => {
+  const t = ev.target;
+  const b = t.closest("[data-copier]");
+  if (b) {
+    const code = b.parentElement.textContent.replace(/^Copier|^Copié/, "");
+    (navigator.clipboard?.writeText(code) || Promise.reject()).catch(() => {
+      const z = document.createElement("textarea"); z.value = code; document.body.append(z); z.select(); document.execCommand("copy"); z.remove();
+    });
+    b.textContent = "Copié"; setTimeout(() => (b.textContent = "Copier"), 1500);
+    return;
+  }
+  const a = t.closest("[data-action]");
+  if (a) { $("menu").hidden = true; agir(a.dataset.action, JSON.parse(a.dataset.arg)); return; }
+  if (t.closest("#sujet")) return menu();
+  if (!t.closest("#menu")) $("menu").hidden = true;
+  if (t.closest("#ouvrir-reglages")) $("feuille").classList.add("on");
+  else if (t.closest("#fermer-reglages")) $("feuille").classList.remove("on");
+  else if (t.closest("#ecouter, #stop")) agir("bascule");
+  else if (t.closest("#question-btn")) agir("question");
+  else if (t.closest("#ecran")) agir("ecran");
+  else if (t.closest("[data-autre]")) agir("autre", +t.closest("[data-autre]").dataset.autre);
+  else if (t.closest("#longueur button")) agir("longueur", t.closest("button").dataset.v);
+  else if (t.closest("#mode button")) agir("mode", t.closest("button").dataset.v);
+  else if (t.closest(".interrupteur")) { const s = t.closest(".interrupteur"); agir(s.dataset.cle, s.getAttribute("aria-checked") !== "true"); }
+});
+$("langue").addEventListener("change", (ev) => agir("langue", etat.reglages.langues[+ev.target.value]));
+$("ecran-choix").addEventListener("change", (ev) => agir("ecran_choix", +ev.target.value));
+$("modele").addEventListener("change", (ev) => agir("modele", etat.reglages.modeles[+ev.target.value]));
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") { $("menu").hidden = true; $("feuille").classList.remove("on"); }
+});
+
+// ---------------- Démo : ouvrir le fichier directement dans un navigateur ----------------
+if (location.protocol === "file:") {
+  const ENTR = [["Quel est le budget global ?", "• 420 000 € HTVA, honoraires non compris\n• Réserve imprévus : 8 %", ""],
+    ["Qu'a-t-on décidé pour le sol du salon ?", "• Parquet chêne massif à la place du carrelage\n• Surcoût accepté : 6 200 € HTVA", ""],
+    ["L'escalier est-il choisi ?", "• Pas encore : acier ou bois, avant le 18 décembre", ""]];
+  const reglages = { langues: ["Français", "Néerlandais", "Anglais", "Détection auto"], langue: "Néerlandais", ecrans: ["Écran 1 (2560 x 1440)"], ecran: 0, modeles: ["qwen3.5:9b"], modele: "qwen3.5:9b", micro: true, penser: false, son: false, verrou: false };
+  const base = { sujet: "contexte", sujet_chemin: "C:\\contexte", dossiers: [["C:\\contexte", "contexte", "C:\\"]], menu_actif: true, etat: "pret", longueur: "court", mode: "appui",
+    touches: { ecouter: "F9", question: "F8", ecran: "F6", longueur: "F10", autre: "F7" }, statut: "Prêt", entrainement: ENTR, bouton: "Écouter", reglages };
+  const ecoute = { ...base, etat: "enregistre", menu_actif: false, chrono: "1:23", statut: "Réponse en 1,4 s · j'écoute", alt: "1/3", question: "Wat is het totale budget?",
+    texte: "• 420 000 € inclusief btw, zonder erelonen\n• Reserve voor onvoorziene kosten: 8 %\n• Parket in de woonkamer: +6 200 €", reglages: { ...reglages, verrou: true } };
+  window.DEMO = {
+    pret: base,
+    ok: { ...ecoute, texte: ecoute.texte.replace("inclusief", "exclusief"), verif_etat: "ok" },
+    faux: { ...ecoute, verif_etat: "faux", verif: "⚠ Fout\n❌ 420 000 € inclusief btw\n🗣 « Correctie: het is 420 000 euro exclusief btw. »\n✔ Het budget is 420 000 euro exclusief btw." },
+    lecture: { ...base, bouton: "Arrêter la lecture", bouton_secondaire: true, progression: 0.42, lecture: "Fiche 3 sur 7 : plans/plan_rez.pdf", statut: "Lecture du dossier · 42 %" },
+    compact: { ...ecoute, mode: "arret", compact: true },
+  };
+  addEventListener("load", () => afficher(DEMO[location.hash.slice(1)] || base));
+}
+</script>
+</body>
+</html>

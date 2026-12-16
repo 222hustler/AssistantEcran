@@ -1,0 +1,9 @@
+PyAudioWPatch>=0.2.12.7
+faster-whisper>=1.1,<2
+mss>=9,<11
+numpy
+pillow
+requests
+pymupdf
+python-docx
+pywebview>=6,<7
